@@ -1,0 +1,7 @@
+build/
+dist/
+assets/
+.cache/
+.venv/
+
+compile_commands.json
