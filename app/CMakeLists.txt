@@ -30,6 +30,7 @@ configure_file(
 
 add_executable(reach
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/drivers/bluetooth_driver.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/ui/ui_layout.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/utils/atlas_texture.cpp"
 )
@@ -45,6 +46,7 @@ target_link_libraries(reach
 		SDL3::SDL3
 		SDL3_ttf::SDL3_ttf
 		SDL3_image::SDL3_image
+		windowsapp
 )
 
 target_compile_definitions(reach

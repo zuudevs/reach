@@ -17,34 +17,75 @@
 			}
 		},
 		{
-			"name": "clang-gnu",
+			"name": "windows-x86",
 			"inherits": "base",
 			"hidden": true,
+			"architecture": {
+				"value": "x86",
+				"strategy": "external"
+			},
 			"cacheVariables": {
 				"CMAKE_C_COMPILER": "clang",
 				"CMAKE_CXX_COMPILER": "clang++"
 			}
 		},
 		{
-			"name": "clang-cl",
+			"name": "windows-x64",
 			"inherits": "base",
 			"hidden": true,
+			"architecture": {
+				"value": "x64",
+				"strategy": "external"
+			},
 			"cacheVariables": {
-				"CMAKE_CXX_COMPILER": "clang-cl"
+				"CMAKE_C_COMPILER": "clang",
+				"CMAKE_CXX_COMPILER": "clang++"
 			}
 		},
 		{
-			"name": "ui-debug",
+			"name": "reach-debug-x86",
 			"displayName": "UI Debug",
-			"inherits": "clang-gnu",
+			"inherits": "windows-x86",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Debug"
 			}
 		},
 		{
-			"name": "ui-release",
+			"name": "reach-relwithdebinfo-x86",
+			"displayName": "UI Release with Debug Info",
+			"inherits": "windows-x86",
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "RelWithDebInfo"
+			}
+		},
+		{
+			"name": "reach-release-x86",
 			"displayName": "UI Release",
-			"inherits": "clang-gnu",
+			"inherits": "windows-x86",
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "Release"
+			}
+		},
+		{
+			"name": "reach-debug-x64",
+			"displayName": "UI Debug",
+			"inherits": "windows-x64",
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "Debug"
+			}
+		},
+		{
+			"name": "reach-relwithdebinfo-x64",
+			"displayName": "UI Release with Debug Info",
+			"inherits": "windows-x64",
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "RelWithDebInfo"
+			}
+		},
+		{
+			"name": "reach-release-x64",
+			"displayName": "UI Release",
+			"inherits": "windows-x64",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Release"
 			}
@@ -52,12 +93,34 @@
 	],
 	"buildPresets": [
 		{
-			"name": "ui-debug",
-			"displayName": "UI Debug"
+			"name": "reach-debug-x86",
+			"configurePreset": "reach-debug-x86",
+			"displayName": "Reach Debug x86"
 		},
 		{
-			"name": "ui-release",
-			"displayName": "UI Release"
+			"name": "reach-relwithdebinfo-x86",
+			"configurePreset": "reach-relwithdebinfo-x86",
+			"displayName": "Reach Release with Debug Info x86"
+		},
+		{
+			"name": "reach-release-x86",
+			"configurePreset": "reach-release-x86",
+			"displayName": "Reach Release x86"
+		},
+		{
+			"name": "reach-debug-x64",
+			"configurePreset": "reach-debug-x64",
+			"displayName": "Reach Debug x64"
+		},
+		{
+			"name": "reach-relwithdebinfo-x64",
+			"configurePreset": "reach-relwithdebinfo-x64",
+			"displayName": "Reach Release with Debug Info x64"
+		},
+		{
+			"name": "reach-release-x64",
+			"configurePreset": "reach-release-x64",
+			"displayName": "Reach Release x64"
 		}
 	],
 	"workflowPresets": []

@@ -113,6 +113,7 @@ def main() -> int:
 
 				if dest_path.exists():
 					print(f"[+] Download {dest_path.name} skipped, file is exists.")
+					continue
 
 				print(f"[+] Downloading {download_url}")
 

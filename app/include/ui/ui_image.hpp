@@ -5,9 +5,9 @@
 
 namespace app::ui {
 
-struct UiImage{
-	variables::AssetId asset_id;
-	SDL_FRect dst_rect{};
+struct UiImage {
+    variables::AssetId asset_id;
+    SDL_FRect          dst_rect{};
 };
 
 } // namespace app::ui

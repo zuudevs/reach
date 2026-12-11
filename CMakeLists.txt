@@ -13,11 +13,14 @@ find_package(SDL3_image CONFIG REQUIRED)
 
 file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/.temp" TEMP_DIR)
 
+include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleClangFormat.cmake")
+
 add_subdirectory("${CMAKE_SOURCE_DIR}/app")
 
 message("")
-message("Project Name : ${CMAKE_PROJECT_NAME}")
-message("Build Type   : ${CMAKE_BUILD_TYPE}")
-message("Build Tool   : ${CMAKE_BUILD_TOOL}")
-message("C++ Compiler : ${CMAKE_CXX_COMPILER}")
+message("Project Name     : ${CMAKE_PROJECT_NAME}")
+message("Build Type       : ${CMAKE_BUILD_TYPE}")
+message("Build Tool       : ${CMAKE_BUILD_TOOL}")
+message("C++ Compiler     : ${CMAKE_CXX_COMPILER}")
+message("System Processor : ${CMAKE_SYSTEM_PROCESSOR}")
 message("")

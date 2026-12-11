@@ -36,7 +36,7 @@ jobs:
           curl -Lf -o "${{ runner.temp }}/ninja.zip" \
             https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip
           mkdir -p "${{ github.workspace }}/ninja"
-          tar -xf "${{ runner.temp }}/ninja.zip" -C "${{ github.workspace }}/ninja"
+          tar --force-local -xf "${{ runner.temp }}/ninja.zip" -C "${{ github.workspace }}/ninja"
           echo "${{ github.workspace }}/ninja" >> "${{ github.path }}"
 
       - name: Setup vcpkg
@@ -45,7 +45,7 @@ jobs:
           curl -Lf -o "${{ runner.temp }}/vcpkg.zip" \
             "https://github.com/microsoft/vcpkg/archive/refs/tags/2026.10.16.zip"
           mkdir -p "${{ github.workspace }}/vcpkg"
-          tar -xf "${{ runner.temp }}/vcpkg.zip" --strip-components=1 -C "${{ github.workspace }}/vcpkg"
+          tar --force-local -xf "${{ runner.temp }}/vcpkg.zip" --strip-components=1 -C "${{ github.workspace }}/vcpkg"
           rm "${{ runner.temp }}/vcpkg.zip"
           "${{ github.workspace }}/vcpkg/bootstrap-vcpkg.bat"
           echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> "${{ github.env }}"
@@ -53,7 +53,7 @@ jobs:
       - name: Python Setup
         uses: actions/setup-python@v5
         with:
-            python-version: "3.12"
+          python-version: "3.12"
 
       - name: Install Python Dependencies
         shell: bash

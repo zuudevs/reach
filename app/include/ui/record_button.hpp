@@ -5,45 +5,46 @@
 namespace app::ui {
 
 enum class RecordBtnState : unsigned char {
-  kNotRecording,
-  kRecording,
-  Size,
+    kNotRecording,
+    kRecording,
+    Size,
 };
 
 class RecordBtn final : public UiButton<RecordBtnState> {
-public:
-  RecordBtn()
-      : UiButton<RecordBtnState>(variables::AssetId::kRecordOff,
-                                 RecordBtnState::kNotRecording),
-        m_recording_asset_id(variables::AssetId::kRecordOn) {}
+  public:
+    RecordBtn()
+        : UiButton<RecordBtnState>(variables::AssetId::kRecordOff,
+                                   RecordBtnState::kNotRecording),
+          m_recording_asset_id(variables::AssetId::kRecordOn) {}
 
-  variables::AssetId current_asset_id() const noexcept override {
-    switch (m_state) {
-    case RecordBtnState::kNotRecording:
-      return m_default_asset_id;
-    case RecordBtnState::kRecording:
-      return m_recording_asset_id;
-    default:
-      return variables::AssetId::Size;
+    variables::AssetId current_asset_id() const noexcept override {
+        switch (m_state) {
+        case RecordBtnState::kNotRecording:
+            return m_default_asset_id;
+        case RecordBtnState::kRecording:
+            return m_recording_asset_id;
+        default:
+            return variables::AssetId::Size;
+        }
     }
-  }
 
-  void toggle() {
-    auto current = static_cast<std::underlying_type_t<RecordBtnState>>(m_state);
-    const auto size = static_cast<std::underlying_type_t<RecordBtnState>>(
-        RecordBtnState::Size);
-    current = (current + 1) % size;
-    m_state = static_cast<RecordBtnState>(current);
-  }
+    void toggle() {
+        auto current =
+            static_cast<std::underlying_type_t<RecordBtnState>>(m_state);
+        const auto size = static_cast<std::underlying_type_t<RecordBtnState>>(
+            RecordBtnState::Size);
+        current = (current + 1) % size;
+        m_state = static_cast<RecordBtnState>(current);
+    }
 
-  void set_destination(SDL_FRect dst_rect) noexcept override {
-    m_dst_rect = dst_rect;
-  }
+    void set_dst_rect(SDL_FRect dst_rect) noexcept override {
+        m_dst_rect = dst_rect;
+    }
 
-private:
-  variables::AssetId m_recording_asset_id;
+  private:
+    variables::AssetId m_recording_asset_id;
 
-  void set_state(RecordBtnState state) noexcept override { m_state = state; }
+    void set_state(RecordBtnState state) noexcept override { m_state = state; }
 };
 
 } // namespace app::ui
