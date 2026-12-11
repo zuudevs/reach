@@ -1,0 +1,70 @@
+name: C++ Build & Test
+
+on:
+  push:
+    branches:
+      - "main"
+  pull_request:
+    branches:
+      - "main"
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os:
+          - "windows-latest"
+        preset:
+          - "native-debug"
+          - "native-release"
+          - "native-release-with-debug-info"
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup CMake
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: "4.4.4"
+
+      - name: Install Ninja
+        shell: bash
+        run: |
+          curl -Lf -o "${{ runner.temp }}/ninja.zip" \
+            https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip
+          unzip -q "${{ runner.temp }}/ninja.zip" -d "${{ github.workspace }}/ninja"
+          echo "${{ github.workspace }}/ninja" >> ${{ github.path }}
+
+      - name: Setup vcpkg
+        shell: bash
+        run: |
+          curl -Lf -o "${{ runner.temp }}/vcpkg.zip" \
+            "https://github.com/microsoft/vcpkg/archive/refs/tags/2026.10.16.zip"
+          mkdir -p "${{ github.workspace }}/vcpkg"
+          tar -xf "${{ runner.temp }}/vcpkg.zip" --strip-components=1 -C "${{ github.workspace }}/vcpkg"
+          rm "${{ runner.temp }}/vcpkg.zip"
+          "${{ github.workspace }}/vcpkg/bootstrap-vcpkg.bat"
+          echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> ${{ github.env }}
+
+      - name: Python Setup
+        uses: actions/setup-python@v5
+        with:
+            python-version: "3.12"
+
+      - name: Install Python Dependencies
+        shell: bash
+        run: |
+          python -m pip install pip --upgrage
+          pip install -r requirements.txt
+
+      - name: Configure CMake
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build
+        run: cmake --build build/${{ matrix.preset }}
+
+      - name: Test
+        run: ctest --test-dir build/${{ matrix.preset }} --output-on-failure

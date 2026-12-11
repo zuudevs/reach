@@ -6,11 +6,14 @@ project(
 	LANGUAGES CXX
 )
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(SDL3_ttf CONFIG REQUIRED)
 find_package(SDL3_image CONFIG REQUIRED)
 
-add_subdirectory("${CMAKE_SOURCE_DIR}/ui")
+file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/.temp" TEMP_DIR)
+
+add_subdirectory("${CMAKE_SOURCE_DIR}/app")
 
 message("")
 message("Project Name : ${CMAKE_PROJECT_NAME}")

@@ -1,7 +1,9 @@
 build/
 dist/
-assets/
 .cache/
 .venv/
+.temp/
+
+*.ttf
 
 compile_commands.json

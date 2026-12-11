@@ -1,0 +1,125 @@
+from pathlib import Path
+import re
+from lxml import etree
+
+
+SVG_PATH = Path('@CMAKE_CURRENT_SOURCE_DIR@') / 'assets' / 'images' / 'materials.svg'
+OUT_HPP = Path('@CMAKE_BINARY_DIR@') / 'include' / 'variables' / 'atlas_data.hpp'
+
+PARSER = etree.XMLParser(encoding='utf-8', remove_blank_text=False)
+NSMAP = {
+	'svg': 'http://www.w3.org/2000/svg'
+}
+
+GRID_NAMES = {
+	(0, 0): 'kLogo',
+	(0, 48): 'kClose',
+	(0, 96): 'kCloseHover',
+	(0, 144): 'kBgDark',
+	(48, 0): 'kBluetoothOn',
+	(48, 48): 'kBluetoothOff',
+	(48, 96): 'kBluetoothConnected',
+	(48, 144): 'kBgCard',
+	(96, 0): 'kRecordOff',
+	(96, 48): 'kRecordOn',
+	(96, 96): 'kMinimize',
+	(96, 144): 'kMinimizeHover',
+}
+
+
+def parse_rect_from_d(d_str: str) -> tuple[float, float, float, float] | None:
+	nums = [float(n) for n in re.findall(r'-?\d+(?:\.\d+)?', d_str)]
+
+	if len(nums) >= 8:
+		xs = nums[0::2]
+		ys = nums[1::2]
+		x, y = min(xs), min(ys)
+		w, h = max(xs) - x, max(ys) - y
+		return (float(x), float(y), float(w), float(h))
+
+	return None
+
+
+def parse_transform_xy(transform_str: str) -> tuple[float, float] | None:
+	m = re.search(
+		r'matrix\(\s*1\s+0\s+0\s+1\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)',
+		transform_str,
+	)
+	if m:
+		return (float(m.group(1)), float(m.group(2)))
+
+	return None
+
+
+def make_tiles(root: etree._Element) -> dict[str, tuple[float, float, float, float]]:
+	found_by_pos: dict[tuple[float, float], tuple[float, float, float, float]] = {}
+
+	for clip in root.xpath('.//svg:defs/svg:clipPath', namespaces=NSMAP):
+		path = clip.find('svg:path', NSMAP)
+		if path is not None and 'd' in path.attrib:
+			rect = parse_rect_from_d(path.attrib['d'])
+			if rect and rect[2] == 48.0 and rect[3] == 48.0:
+				pos = (rect[0], rect[1])
+				if pos in GRID_NAMES:
+					found_by_pos[pos] = rect
+
+	for path in root.xpath('.//svg:path[@transform and @d]', namespaces=NSMAP):
+		rect = parse_rect_from_d(path.attrib['d'])
+		if rect and rect[2] == 48.0 and rect[3] == 48.0:
+			pos = parse_transform_xy(path.attrib['transform'])
+			if pos and pos in GRID_NAMES and pos not in found_by_pos:
+				found_by_pos[pos] = (pos[0], pos[1], 48.0, 48.0)
+
+	tiles: dict[str, tuple[float, float, float, float]] = {}
+	for pos, name in GRID_NAMES.items():
+		if pos in found_by_pos:
+			tiles[name] = found_by_pos[pos]
+
+	return tiles
+
+
+def main() -> None:
+	if not SVG_PATH.exists():
+		print(SVG_PATH, 'not exists.')
+		return
+
+	tree = etree.parse(SVG_PATH, PARSER)
+	root = tree.getroot()
+	tiles = make_tiles(root)
+
+	lines = [
+		'#pragma once',
+		'',
+		'#include <SDL3/SDL_rect.h>',
+		'',
+		'namespace app::variables {',
+		'',
+		'enum class AssetId: unsigned char {',
+	]
+
+	for name in tiles.keys():
+		lines.append(f'    {name},')
+
+	lines.extend([
+		'    Size,',
+		'};',
+		'',
+		'inline constexpr SDL_FRect kAtlasRects[] = {',
+	])
+
+	for name, (x, y, w, h) in tiles.items():
+		lines.append(f'    {{{x}f, {y}f, {w}f, {h}f}}, // {name}')
+
+	lines.extend([
+		'};',
+		'',
+		'} // namespace app::variables',
+	])
+
+	OUT_HPP.parent.mkdir(parents=True, exist_ok=True)
+	OUT_HPP.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+	print(f'Generated {len(tiles)}/{len(GRID_NAMES)} assets -> {OUT_HPP}')
+
+
+if __name__ == '__main__':
+	main()
