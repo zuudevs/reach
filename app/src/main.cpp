@@ -46,10 +46,10 @@ int main() {
         return 1;
     }
 
-    if (!SDL_CreateWindowAndRenderer(APP_NAME, WINDOW_WIDTH, APP_HEIGHT,
-                                     SDL_WINDOW_BORDERLESS |
-                                         SDL_WINDOW_HIGH_PIXEL_DENSITY,
-                                     &window, &renderer)) {
+    if (!SDL_CreateWindowAndRenderer(
+            APP_NAME, WINDOW_WIDTH, WINDOW_BAR_HEIGHT + APP_HEIGHT,
+            SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIGH_PIXEL_DENSITY, &window,
+            &renderer)) {
         std::println(stderr, "Error: {}", SDL_GetError());
         SDL_Quit();
         return 1;
@@ -107,6 +107,8 @@ int main() {
                     }
                 }
             }
+
+            ui_layout.update(event);
         }
 
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);

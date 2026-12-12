@@ -13,9 +13,9 @@ enum class RecordBtnState : unsigned char {
 class RecordBtn final : public UiButton<RecordBtnState> {
   public:
     RecordBtn()
-        : UiButton<RecordBtnState>(variables::AssetId::kRecordOff,
+        : UiButton<RecordBtnState>(variables::AssetId::kNotRecording,
                                    RecordBtnState::kNotRecording),
-          m_recording_asset_id(variables::AssetId::kRecordOn) {}
+          m_recording_asset_id(variables::AssetId::kRecording) {}
 
     variables::AssetId current_asset_id() const noexcept override {
         switch (m_state) {

@@ -22,7 +22,7 @@ template <StateType STy> class UiButton {
     virtual void               set_dst_rect(SDL_FRect dst_rect) noexcept = 0;
 
   public:
-    [[nodiscard]] inline const SDL_FRect &get_destination() const noexcept {
+    [[nodiscard]] inline const SDL_FRect &get_dst_rect() const noexcept {
         return m_dst_rect;
     }
     [[nodiscard]] inline const STy get_state() const noexcept {

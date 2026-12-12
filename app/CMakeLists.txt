@@ -46,6 +46,8 @@ target_link_libraries(reach
 		SDL3::SDL3
 		SDL3_ttf::SDL3_ttf
 		SDL3_image::SDL3_image
+		ole32
+		uuid
 		windowsapp
 )
 
@@ -74,3 +76,4 @@ add_custom_target(
 )
 
 add_dependencies(reach generate_atlas_data)
+add_dependencies(reach format)

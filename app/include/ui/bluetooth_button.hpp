@@ -15,9 +15,9 @@ enum class BluetoothBtnState : unsigned char {
 class BluetoothBtn final : public UiButton<BluetoothBtnState> {
   public:
     BluetoothBtn() noexcept
-        : UiButton<BluetoothBtnState>(variables::AssetId::kBluetoothOff,
+        : UiButton<BluetoothBtnState>(variables::AssetId::kBluetoothDisabled,
                                       BluetoothBtnState::kDisabled),
-          m_enabled_asset_id(variables::AssetId::kBluetoothOn),
+          m_enabled_asset_id(variables::AssetId::kBluetoothEnabled),
           m_connected_asset_id(variables::AssetId::kBluetoothConnected) {
         auto bt_state = driver::BluetoothDriver::GetInstance().get_state();
 

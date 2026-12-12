@@ -13,17 +13,22 @@ NSMAP = {
 
 GRID_NAMES = {
 	(0, 0): 'kLogo',
-	(0, 48): 'kClose',
-	(0, 96): 'kCloseHover',
-	(0, 144): 'kBgDark',
-	(48, 0): 'kBluetoothOn',
-	(48, 48): 'kBluetoothOff',
-	(48, 96): 'kBluetoothConnected',
-	(48, 144): 'kBgCard',
-	(96, 0): 'kRecordOff',
-	(96, 48): 'kRecordOn',
-	(96, 96): 'kMinimize',
-	(96, 144): 'kMinimizeHover',
+	(48, 0): 'kClose',
+	(48, 48): 'kCloseHover',
+	(96, 0): 'kBluetoothEnabled',
+	(96, 48): 'kBluetoothDisabled',
+	(96, 96): 'kBluetoothConnected',
+	(144, 0): 'kMinimize',
+	(144, 48): 'kMinimizeHover',
+	(192, 0): 'kNotRecording',
+	(192, 48): 'kRecording',
+	(240, 0): 'kSpeakerDisabled',
+	(240, 48): 'kSpeakerLow',
+	(240, 96): 'kSpeakerHigh',
+	(288, 0): 'kSliderStartEdge',
+	(288, 48): 'kSliderEndEdge',
+	(288, 96): 'kSliderPointer',
+	(288, 144): 'kSliderPointerHover',
 }
 
 
