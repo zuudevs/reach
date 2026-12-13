@@ -590,7 +590,7 @@ private:
             classic_removed
         );
         stop_watcher(ble_watcher, ble_added, ble_updated, ble_removed);
-        stop_watcher(sink_watcher, sink_added, event_token {} sink_removed);
+        stop_watcher(sink_watcher, sink_added, event_token{}, sink_removed);
     }
 
     void refresh_on_worker() noexcept {

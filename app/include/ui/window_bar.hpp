@@ -20,8 +20,7 @@ public:
     static constexpr const char *kFill                   = "#181818";
 
     explicit WindowBar(float window_w)
-        :
-        , bg_(SDL_FRect{0.0F, 0.0F, window_w, kWindowBarHeight}, kFill)
+        : bg_(SDL_FRect{0.0F, 0.0F, window_w, kWindowBarHeight}, kFill)
         , container_(
               widget::Container::Config{
                   .direction   = widget::Container::Direction::kRow,
