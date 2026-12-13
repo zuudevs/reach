@@ -1,7 +1,6 @@
 #pragma once
 
-#include <ui/ui_button.hpp>
-
+#include "atlas_button.hpp"
 namespace app::ui {
 
 enum class RecordBtnState : unsigned char {
@@ -10,41 +9,26 @@ enum class RecordBtnState : unsigned char {
     Size,
 };
 
-class RecordBtn final : public UiButton<RecordBtnState> {
+class RecordBtn final : public AtlasButton<RecordBtnState> {
   public:
     RecordBtn()
-        : UiButton<RecordBtnState>(variables::AssetId::kNotRecording,
-                                   RecordBtnState::kNotRecording),
-          m_recording_asset_id(variables::AssetId::kRecording) {}
-
-    variables::AssetId current_asset_id() const noexcept override {
-        switch (m_state) {
-        case RecordBtnState::kNotRecording:
-            return m_default_asset_id;
-        case RecordBtnState::kRecording:
-            return m_recording_asset_id;
-        default:
-            return variables::AssetId::Size;
-        }
-    }
+        : AtlasButton<RecordBtnState>(
+              RecordBtnState::kNotRecording,
+              {variable::AssetId::kNotRecording, variable::AssetId::kRecording},
+              [this]() { this->toggle(); }) {}
 
     void toggle() {
         auto current =
-            static_cast<std::underlying_type_t<RecordBtnState>>(m_state);
+            static_cast<std::underlying_type_t<RecordBtnState>>(state_);
         const auto size = static_cast<std::underlying_type_t<RecordBtnState>>(
             RecordBtnState::Size);
         current = (current + 1) % size;
-        m_state = static_cast<RecordBtnState>(current);
+        state_  = static_cast<RecordBtnState>(current);
     }
 
-    void set_dst_rect(SDL_FRect dst_rect) noexcept override {
-        m_dst_rect = dst_rect;
+    void render(SDL_Renderer *renderer) override {
+        AtlasButton<RecordBtnState>::render(renderer);
     }
-
-  private:
-    variables::AssetId m_recording_asset_id;
-
-    void set_state(RecordBtnState state) noexcept override { m_state = state; }
 };
 
 } // namespace app::ui

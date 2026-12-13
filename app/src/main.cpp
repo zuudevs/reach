@@ -1,34 +1,19 @@
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
+#include <memory>
 #include <print>
-#include <ui/ui_layout.hpp>
+#include <ui/bluetooth_button.hpp>
+#include <ui/record_button.hpp>
+#include <ui/speaker_button.hpp>
+#include <ui/volume_slider.hpp>
+#include <ui/window_bar.hpp>
+#include <utils/atlas_texture.hpp>
+#include <utils/font_pool.hpp>
+#include <variables/font_maps.hpp>
+#include <widgets/container.hpp>
+#include <widgets/label.hpp>
 
 using namespace app;
-
-SDL_HitTestResult SDLCALL WindowHitTestCallback(SDL_Window      *window,
-                                                const SDL_Point *area,
-                                                void            *data) {
-    auto       ctx = static_cast<ui::UiLayout *>(data)->get_hit_test_data();
-    SDL_FPoint pt{static_cast<float>(area->x), static_cast<float>(area->y)};
-
-    if (SDL_PointInRectFloat(&pt, &ctx.logo_btn_rect)) {
-        return SDL_HITTEST_NORMAL;
-    }
-
-    if (SDL_PointInRectFloat(&pt, &ctx.minimize_btn_rect)) {
-        return SDL_HITTEST_NORMAL;
-    }
-
-    if (SDL_PointInRectFloat(&pt, &ctx.close_btn_rect)) {
-        return SDL_HITTEST_NORMAL;
-    }
-
-    if (pt.y >= 0.0f && pt.y <= ctx.drag_area_height) {
-        return SDL_HITTEST_DRAGGABLE;
-    }
-
-    return SDL_HITTEST_NORMAL;
-}
 
 int main() {
     SDL_Window   *window{nullptr};
@@ -43,82 +28,147 @@ int main() {
 
     if (!TTF_Init()) {
         std::println(stderr, "Error: {}", SDL_GetError());
+        SDL_Quit();
         return 1;
     }
 
+    constexpr float total_h =
+        static_cast<float>(WINDOW_BAR_HEIGHT + APP_HEIGHT);
+    constexpr float win_w = static_cast<float>(WINDOW_WIDTH);
+
     if (!SDL_CreateWindowAndRenderer(
-            APP_NAME, WINDOW_WIDTH, WINDOW_BAR_HEIGHT + APP_HEIGHT,
+            APP_NAME, WINDOW_WIDTH, static_cast<int>(total_h),
             SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIGH_PIXEL_DENSITY, &window,
             &renderer)) {
         std::println(stderr, "Error: {}", SDL_GetError());
+        TTF_Quit();
         SDL_Quit();
         return 1;
     }
 
-    ui::UiLayout ui_layout;
+    SDL_SetRenderLogicalPresentation(renderer, WINDOW_WIDTH,
+                                     static_cast<int>(total_h),
+                                     SDL_LOGICAL_PRESENTATION_STRETCH);
 
-    ui_layout.recalculate(WINDOW_WIDTH, APP_HEIGHT);
-    SDL_SetWindowHitTest(window, WindowHitTestCallback, &ui_layout);
+    auto &font_pool = util::FontPool::GetInstance();
 
-    util::AtlasTexture atlas_texture;
+    if (!font_pool.load_font(variable::FontId::kNotoSansRegular, 24.0f)) {
+        std::println(stderr, "Error: {}", SDL_GetError());
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        TTF_Quit();
+        SDL_Quit();
+        return 1;
+    }
 
+    auto &atlas_texture = util::AtlasTexture::GetInstance();
     if (!atlas_texture.load_atlas(renderer, "../assets/images/materials.svg")) {
         std::println(stderr, "Error: {}", SDL_GetError());
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        TTF_Quit();
         SDL_Quit();
         return 1;
     }
+
+    auto &bt_driver      = driver::BluetoothDriver::GetInstance();
+    auto &speaker_driver = driver::SpeakerDriver::GetInstance();
+
+    bt_driver.set_on_state_changed(
+        [&speaker_driver](driver::BluetoothDriverState) {
+            speaker_driver.refresh_state();
+        });
+
+    auto  root = std::make_unique<widget::Container>(widget::Container::Config{
+        .direction   = widget::Container::Direction::kColumn,
+        .main_align  = widget::Container::MainAlign::kStart,
+        .cross_align = widget::Container::CrossAlign::kStretch,
+        .gap         = 0.0f,
+        .padding     = {},
+    });
+
+    auto &window_bar = root->emplace<ui::WindowBar>(win_w);
+    window_bar.attach_hit_test(window);
+
+    auto &body = root->emplace<widget::Container>(widget::Container::Config{
+        .direction   = widget::Container::Direction::kColumn,
+        .main_align  = widget::Container::MainAlign::kStart,
+        .cross_align = widget::Container::CrossAlign::kStretch,
+        .padding = widget::Container::Padding{.left = 8.0f, .right = 8.0f}});
+
+    auto &row1 = body.emplace<widget::Container>(widget::Container::Config{
+        .direction   = widget::Container::Direction::kRow,
+        .main_align  = widget::Container::MainAlign::kSpaceBetween,
+        .cross_align = widget::Container::CrossAlign::kCenter});
+
+    {
+        auto &lgroup =
+            row1.emplace<widget::Container>(widget::Container::Config{
+                .direction   = widget::Container::Direction::kRow,
+                .main_align  = widget::Container::MainAlign::kStart,
+                .cross_align = widget::Container::CrossAlign::kStart,
+                .gap         = 8.0f});
+
+        lgroup.emplace<ui::BluetoothBtn>();
+        lgroup.emplace<ui::RecordBtn>();
+
+        auto &rgroup =
+            row1.emplace<widget::Container>(widget::Container::Config{
+                .direction   = widget::Container::Direction::kRow,
+                .main_align  = widget::Container::MainAlign::kEnd,
+                .cross_align = widget::Container::CrossAlign::kCenter});
+
+        rgroup.emplace<widget::Label>(
+            font_pool.get(variable::FontId::kNotoSansRegular, 24.0f),
+            "00:00:00", "#d9d9d9");
+    }
+
+    auto &row2 = root->emplace<widget::Container>(widget::Container::Config{
+        .direction   = widget::Container::Direction::kRow,
+        .main_align  = widget::Container::MainAlign::kStart,
+        .cross_align = widget::Container::CrossAlign::kStart,
+        .gap         = 8.0f});
+
+    auto &speaker_btn   = row2.emplace<ui::SpeakerBtn>();
+    auto &volume_slider = row2.emplace<ui::VolumeSlider>(
+        ui::VolumeSlider::Colors{"#d9d9d9", "#404040"});
+    speaker_btn.bind_slider(volume_slider);
+
+    root->layout(SDL_FRect{0.0f, 0.0f, win_w, total_h});
 
     bool is_running{true};
 
     while (is_running) {
-        SDL_Event event;
+        SDL_Event event{};
 
         while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_EVENT_WINDOW_RESIZED) {
-                int w{}, h{};
-                SDL_GetWindowSize(window, &w, &h);
-                ui_layout.recalculate(w, h);
-            }
-
             if (event.type == SDL_EVENT_QUIT) {
                 is_running = false;
+            } else if (event.type == SDL_EVENT_WINDOW_RESIZED) {
+                root->layout(SDL_FRect{
+                    0.0f,
+                    0.0f,
+                    static_cast<float>(event.window.data1),
+                    static_cast<float>(event.window.data2),
+                });
             }
 
-            if (event.type == SDL_EVENT_MOUSE_MOTION) {
-                ui_layout.handle_mouse_move(event.motion.x, event.motion.y);
-            }
-
-            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-                auto pos = SDL_FPoint{event.button.x, event.button.y};
-                ui_layout.handle_mouse_click(pos.x, pos.y);
-
-                {
-                    auto close_dst_rect =
-                        ui_layout.get_btn_dst_rect<ui::CloseBtn>();
-                    if (SDL_PointInRectFloat(&pos, &close_dst_rect)) {
-                        is_running = false;
-                    }
-                }
-                {
-                    auto minimize_dst_rect =
-                        ui_layout.get_btn_dst_rect<ui::MinimizeBtn>();
-                    if (SDL_PointInRectFloat(&pos, &minimize_dst_rect)) {
-                        SDL_MinimizeWindow(window);
-                    }
-                }
-            }
-
-            ui_layout.update(event);
+            SDL_ConvertEventToRenderCoordinates(renderer, &event);
+            root->dispatch(&event);
         }
 
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-
         SDL_RenderClear(renderer);
-        ui_layout.render_ui(renderer, atlas_texture);
+
+        root->render(renderer);
 
         SDL_RenderPresent(renderer);
         SDL_Delay(16);
     }
+
+    bt_driver.set_on_state_changed(nullptr);
+    window_bar.detach_hit_test(window);
+    root.reset();
 
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

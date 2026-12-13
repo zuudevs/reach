@@ -15,10 +15,10 @@ bool AtlasTexture::load_atlas(SDL_Renderer *renderer, const char *filepath) {
     return true;
 }
 
-Sprite AtlasTexture::get(variables::AssetId asset_id) const noexcept {
+Sprite AtlasTexture::get(variable::AssetId asset_id) const noexcept {
     return Sprite{
-        .texture  = m_atlas_texture.get(),
-        .src_rect = variables::kAtlasRects[static_cast<std::size_t>(asset_id)]};
+        .texture = m_atlas_texture.get(),
+        .src     = variable::kAtlasRects[static_cast<std::size_t>(asset_id)]};
 }
 
 } // namespace app::util

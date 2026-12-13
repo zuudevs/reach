@@ -97,7 +97,7 @@ def main() -> None:
 		'',
 		'#include <SDL3/SDL_rect.h>',
 		'',
-		'namespace app::variables {',
+		'namespace app::variable {',
 		'',
 		'enum class AssetId: unsigned char {',
 	]
@@ -118,7 +118,7 @@ def main() -> None:
 	lines.extend([
 		'};',
 		'',
-		'} // namespace app::variables',
+		'} // namespace app::variable',
 	])
 
 	OUT_HPP.parent.mkdir(parents=True, exist_ok=True)

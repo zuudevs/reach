@@ -1,0 +1,39 @@
+from pathlib import Path
+import re
+
+FONT_DIR = Path('@CMAKE_CURRENT_SOURCE_DIR@') / 'assets' / 'fonts'
+OUT_HPP = Path('@CMAKE_BINARY_DIR@') / 'include' / 'variables' / 'font_maps.hpp'
+TARGET_PATH = '../assets/fonts/'
+
+def main():
+	ttf_files = list(sorted(FONT_DIR.glob('*.ttf')))
+
+	lines = [
+		'#pragma once\n',
+		'namespace app::variable {\n',
+		'enum class FontId : unsigned char {'
+	]
+
+	for ttf in ttf_files:
+		lines.append(f'{' ' * 4}k{re.sub(r'[\_\s\-]', '', ttf.stem)},')
+
+	lines.extend([
+		' ' * 4 + 'Size',
+		'};\n',
+		'constexpr const char* kFontPaths[] = {'
+	])
+
+	for ttf in ttf_files:
+		lines.append(f'{' ' * 4}"{TARGET_PATH}{ttf.name}",')
+
+	lines.extend([
+		'};\n',
+		'} // namespace app::variable'
+	])
+
+	OUT_HPP.parent.mkdir(parents=True, exist_ok=True)
+	OUT_HPP.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+	print(f'Generated font maps -> {OUT_HPP}')
+
+if __name__ == '__main__':
+	main()

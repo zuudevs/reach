@@ -8,20 +8,26 @@ namespace app::util {
 
 struct Sprite {
     SDL_Texture *texture{nullptr};
-    SDL_FRect    src_rect{};
+    SDL_FRect    src{};
 };
 
 class AtlasTexture {
   public:
-    AtlasTexture()  = default;
     ~AtlasTexture() = default;
     bool load_atlas(SDL_Renderer *renderer, const char *filepath);
 
-    [[nodiscard]] Sprite get(variables::AssetId asset_id) const noexcept;
+    [[nodiscard]] Sprite get(variable::AssetId asset_id) const noexcept;
+
+    [[nodiscard]] static inline AtlasTexture &GetInstance() noexcept {
+        static AtlasTexture atlas_texture;
+        return atlas_texture;
+    }
 
   private:
     using texture_ptr_t =
         std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
+
+    AtlasTexture() = default;
 
     texture_ptr_t m_atlas_texture{nullptr, SDL_DestroyTexture};
 };
