@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 namespace app::driver {
@@ -14,6 +15,8 @@ enum class BluetoothDriverState : std::uint8_t {
 
 class BluetoothDriver {
   public:
+    using StateCallback = std::function<void(BluetoothDriverState)>;
+
     ~BluetoothDriver();
 
     BluetoothDriver(const BluetoothDriver &)                         = delete;
@@ -27,6 +30,7 @@ class BluetoothDriver {
         return bt_driver;
     }
 
+    void set_on_state_changed(StateCallback cb) noexcept;
     void refresh_state() noexcept;
     bool try_enable() noexcept;
     bool try_disable() noexcept;

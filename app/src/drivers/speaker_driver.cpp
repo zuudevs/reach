@@ -3,110 +3,216 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <cwchar>
+#include <cwctype>
 #include <functional>
 #include <future>
 #include <mutex>
 #include <new>
 #include <queue>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include <Windows.h>
-#include <endpointvolume.h>
+#include <audiopolicy.h>
 #include <mmdeviceapi.h>
 #include <objbase.h>
+#include <winsvc.h>
 
 namespace app::driver {
 
 namespace {
 
-constexpr PROPERTYKEY kPkeyDeviceEnumeratorName = {
-    {0xa45c254e,
-     0xdf1c,
-     0x4efd,
-     {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}},
-    24};
-
-int get_bluetooth_priority(IMMDevice *device) noexcept {
-    if (device == nullptr) {
-        return 0;
+[[nodiscard]] bool match_bth_text(std::wstring_view raw) noexcept {
+    if (raw.empty()) {
+        return false;
     }
 
-    IPropertyStore *props = nullptr;
-    if (FAILED(device->OpenPropertyStore(STGM_READ, &props)) ||
-        props == nullptr) {
-        return 0;
+    std::wstring text(raw);
+    for (wchar_t &ch : text) {
+        ch = static_cast<wchar_t>(std::towlower(ch));
     }
 
-    PROPVARIANT var;
-    PropVariantInit(&var);
+    return text.find(L"a2dp") != std::wstring::npos ||
+           text.find(L"snk") != std::wstring::npos ||
+           text.find(L"bthavctp") != std::wstring::npos ||
+           text.find(L"bluetoothuserservice") != std::wstring::npos ||
+           text.find(L"bluetooth") != std::wstring::npos ||
+           text.find(L"bthenum") != std::wstring::npos;
+}
 
-    int priority = 0;
-    if (SUCCEEDED(props->GetValue(kPkeyDeviceEnumeratorName, &var)) &&
-        var.vt == VT_LPWSTR && var.pwszVal != nullptr) {
-        if (_wcsicmp(var.pwszVal, L"BTHENUM") == 0 ||
-            _wcsicmp(var.pwszVal, L"BTHLE") == 0 ||
-            _wcsicmp(var.pwszVal, L"BTHLEDevice") == 0) {
-            priority = 2;
-        } else if (_wcsicmp(var.pwszVal, L"BTHHFENUM") == 0) {
-            priority = 1;
+[[nodiscard]] bool contains_bth_keyword(LPWSTR raw_str) noexcept {
+    if (raw_str == nullptr) {
+        return false;
+    }
+
+    std::wstring copy(raw_str);
+    CoTaskMemFree(raw_str);
+
+    if (match_bth_text(copy)) {
+        return true;
+    }
+
+    if (!copy.empty() && copy.front() == L'@') {
+        using IndirectFn = HRESULT(WINAPI *)(PCWSTR, PWSTR, UINT, void **);
+        static const auto load_indirect = []() noexcept -> IndirectFn {
+            HMODULE mod = GetModuleHandleW(L"shlwapi.dll");
+            if (mod == nullptr) {
+                mod = LoadLibraryW(L"shlwapi.dll");
+            }
+            if (mod == nullptr) {
+                return nullptr;
+            }
+            return reinterpret_cast<IndirectFn>(
+                GetProcAddress(mod, "SHLoadIndirectString"));
+        }();
+
+        if (load_indirect != nullptr) {
+            wchar_t resolved[512]{};
+            if (SUCCEEDED(
+                    load_indirect(copy.c_str(), resolved, 512, nullptr)) &&
+                match_bth_text(resolved)) {
+                return true;
+            }
         }
     }
 
-    PropVariantClear(&var);
-    props->Release();
-    return priority;
+    return false;
 }
 
-IMMDevice *find_bluetooth_device(IMMDeviceEnumerator *enumerator) noexcept {
+[[nodiscard]] bool is_bluetooth_service_pid(DWORD pid) noexcept {
+    if (pid == 0) {
+        return false;
+    }
+    if (pid == GetCurrentProcessId()) {
+        return true;
+    }
+
+    SC_HANDLE scm =
+        OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ENUMERATE_SERVICE);
+    if (scm == nullptr) {
+        return false;
+    }
+
+    constexpr DWORD kServiceTypes =
+        SERVICE_WIN32 | SERVICE_USER_OWN_PROCESS | SERVICE_USER_SHARE_PROCESS;
+
+    DWORD bytes_needed      = 0;
+    DWORD services_returned = 0;
+    DWORD resume_handle     = 0;
+
+    EnumServicesStatusExW(scm, SC_ENUM_PROCESS_INFO, kServiceTypes,
+                          SERVICE_ACTIVE, nullptr, 0, &bytes_needed,
+                          &services_returned, &resume_handle, nullptr);
+
+    if (GetLastError() != ERROR_MORE_DATA || bytes_needed == 0) {
+        CloseServiceHandle(scm);
+        return false;
+    }
+
+    std::vector<BYTE> buffer(bytes_needed);
+    if (!EnumServicesStatusExW(scm, SC_ENUM_PROCESS_INFO, kServiceTypes,
+                               SERVICE_ACTIVE, buffer.data(), bytes_needed,
+                               &bytes_needed, &services_returned,
+                               &resume_handle, nullptr)) {
+        CloseServiceHandle(scm);
+        return false;
+    }
+
+    const auto *services =
+        reinterpret_cast<const ENUM_SERVICE_STATUS_PROCESSW *>(buffer.data());
+
+    bool matched = false;
+    for (DWORD i = 0; i < services_returned; ++i) {
+        if (services[i].ServiceStatusProcess.dwProcessId != pid) {
+            continue;
+        }
+
+        const wchar_t *name = services[i].lpServiceName;
+        if (name == nullptr) {
+            continue;
+        }
+
+        if (_wcsnicmp(name, L"BluetoothUserService", 20) == 0 ||
+            _wcsicmp(name, L"BthAvctpSvc") == 0 ||
+            _wcsicmp(name, L"bthserv") == 0 ||
+            _wcsicmp(name, L"BthHFSrv") == 0) {
+            matched = true;
+            break;
+        }
+    }
+
+    CloseServiceHandle(scm);
+    return matched;
+}
+
+[[nodiscard]] bool
+is_bluetooth_audio_session(IAudioSessionControl *control) noexcept {
+    if (control == nullptr) {
+        return false;
+    }
+
+    IAudioSessionControl2 *control2 = nullptr;
+    if (FAILED(control->QueryInterface(__uuidof(IAudioSessionControl2),
+                                       reinterpret_cast<void **>(&control2))) ||
+        control2 == nullptr) {
+        return false;
+    }
+
+    if (control2->IsSystemSoundsSession() == S_OK) {
+        control2->Release();
+        return false;
+    }
+
+    LPWSTR session_id = nullptr;
+    if (SUCCEEDED(control2->GetSessionIdentifier(&session_id)) &&
+        contains_bth_keyword(session_id)) {
+        control2->Release();
+        return true;
+    }
+
+    LPWSTR instance_id = nullptr;
+    if (SUCCEEDED(control2->GetSessionInstanceIdentifier(&instance_id)) &&
+        contains_bth_keyword(instance_id)) {
+        control2->Release();
+        return true;
+    }
+
+    LPWSTR display_name = nullptr;
+    if (SUCCEEDED(control2->GetDisplayName(&display_name)) &&
+        contains_bth_keyword(display_name)) {
+        control2->Release();
+        return true;
+    }
+
+    DWORD pid = 0;
+    if (SUCCEEDED(control2->GetProcessId(&pid)) &&
+        is_bluetooth_service_pid(pid)) {
+        control2->Release();
+        return true;
+    }
+
+    control2->Release();
+    return false;
+}
+
+[[nodiscard]] IMMDevice *
+get_default_render_device(IMMDeviceEnumerator *enumerator) noexcept {
     if (enumerator == nullptr) {
         return nullptr;
     }
 
     IMMDevice *default_dev = nullptr;
-    if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole,
-                                                      &default_dev)) &&
-        default_dev != nullptr) {
-        if (get_bluetooth_priority(default_dev) > 0) {
-            return default_dev;
-        }
-        default_dev->Release();
-    }
-
-    IMMDeviceCollection *collection = nullptr;
-    if (FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE,
-                                              &collection)) ||
-        collection == nullptr) {
+    if (FAILED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole,
+                                                   &default_dev)) ||
+        default_dev == nullptr) {
         return nullptr;
     }
 
-    IMMDevice *best_dev      = nullptr;
-    int        best_priority = 0;
-    UINT       count         = 0;
-
-    if (SUCCEEDED(collection->GetCount(&count))) {
-        for (UINT i = 0; i < count; ++i) {
-            IMMDevice *dev = nullptr;
-            if (FAILED(collection->Item(i, &dev)) || dev == nullptr) {
-                continue;
-            }
-
-            const int priority = get_bluetooth_priority(dev);
-            if (priority > best_priority) {
-                if (best_dev != nullptr) {
-                    best_dev->Release();
-                }
-                best_dev      = dev;
-                best_priority = priority;
-            } else {
-                dev->Release();
-            }
-        }
-    }
-
-    collection->Release();
-    return best_dev;
+    return default_dev;
 }
 
 } // namespace
@@ -148,21 +254,18 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
         HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR,
                                                        DWORD) override {
             if (auto self = m_impl.lock()) {
-                self->post_rebind();
+                self->post_rebind_endpoint();
             }
             return S_OK;
         }
 
         HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override {
-            if (auto self = m_impl.lock()) {
-                self->post_rebind();
-            }
             return S_OK;
         }
 
         HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override {
             if (auto self = m_impl.lock()) {
-                self->post_rebind();
+                self->post_rebind_endpoint();
             }
             return S_OK;
         }
@@ -172,7 +275,7 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
                                                          LPCWSTR) override {
             if (flow == eRender && role == eConsole) {
                 if (auto self = m_impl.lock()) {
-                    self->post_rebind();
+                    self->post_rebind_endpoint();
                 }
             }
             return S_OK;
@@ -188,9 +291,9 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
         std::atomic<ULONG>  m_ref_count{1};
     };
 
-    class VolumeCallback final : public IAudioEndpointVolumeCallback {
+    class SessionNotification final : public IAudioSessionNotification {
       public:
-        explicit VolumeCallback(std::weak_ptr<Impl> impl) noexcept
+        explicit SessionNotification(std::weak_ptr<Impl> impl) noexcept
             : m_impl(std::move(impl)) {}
 
         HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid,
@@ -199,8 +302,8 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
                 return E_POINTER;
             }
             if (riid == __uuidof(IUnknown) ||
-                riid == __uuidof(IAudioEndpointVolumeCallback)) {
-                *ppvObject = static_cast<IAudioEndpointVolumeCallback *>(this);
+                riid == __uuidof(IAudioSessionNotification)) {
+                *ppvObject = static_cast<IAudioSessionNotification *>(this);
                 AddRef();
                 return S_OK;
             }
@@ -222,9 +325,102 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
         }
 
         HRESULT STDMETHODCALLTYPE
-        OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA) override {
+        OnSessionCreated(IAudioSessionControl *) override {
             if (auto self = m_impl.lock()) {
+                self->post_rebind_session();
+            }
+            return S_OK;
+        }
+
+      private:
+        std::weak_ptr<Impl> m_impl;
+        std::atomic<ULONG>  m_ref_count{1};
+    };
+
+    class SessionEvents final : public IAudioSessionEvents {
+      public:
+        explicit SessionEvents(std::weak_ptr<Impl> impl) noexcept
+            : m_impl(std::move(impl)) {}
+
+        HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid,
+                                                 void **ppvObject) override {
+            if (ppvObject == nullptr) {
+                return E_POINTER;
+            }
+            if (riid == __uuidof(IUnknown) ||
+                riid == __uuidof(IAudioSessionEvents)) {
+                *ppvObject = static_cast<IAudioSessionEvents *>(this);
+                AddRef();
+                return S_OK;
+            }
+            *ppvObject = nullptr;
+            return E_NOINTERFACE;
+        }
+
+        ULONG STDMETHODCALLTYPE AddRef() override {
+            return m_ref_count.fetch_add(1, std::memory_order_relaxed) + 1;
+        }
+
+        ULONG STDMETHODCALLTYPE Release() override {
+            const ULONG count =
+                m_ref_count.fetch_sub(1, std::memory_order_acq_rel) - 1;
+            if (count == 0) {
+                delete this;
+            }
+            return count;
+        }
+
+        HRESULT STDMETHODCALLTYPE OnDisplayNameChanged(LPCWSTR,
+                                                       LPCGUID) override {
+            return S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE OnIconPathChanged(LPCWSTR, LPCGUID) override {
+            return S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE OnSimpleVolumeChanged(float NewVolume,
+                                                        BOOL  NewMute,
+                                                        LPCGUID) override {
+            if (auto self = m_impl.lock()) {
+                self->m_volume.store(std::clamp(NewVolume, 0.0f, 1.0f),
+                                     std::memory_order_relaxed);
+                self->m_state.store(NewMute == TRUE
+                                        ? SpeakerDriverState::kMuted
+                                        : SpeakerDriverState::kActive,
+                                    std::memory_order_relaxed);
                 self->post_sync();
+            }
+            return S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE OnChannelVolumeChanged(DWORD, float[], DWORD,
+                                                         LPCGUID) override {
+            return S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE OnGroupingParamChanged(LPCGUID,
+                                                         LPCGUID) override {
+            return S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE
+        OnStateChanged(AudioSessionState NewState) override {
+            if (auto self = m_impl.lock()) {
+                if (NewState == AudioSessionStateExpired ||
+                    NewState == AudioSessionStateActive) {
+                    self->post_rebind_session();
+                } else {
+                    self->post_sync();
+                }
+            }
+            return S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE
+        OnSessionDisconnected(AudioSessionDisconnectReason) override {
+            if (auto self = m_impl.lock()) {
+                self->post_rebind_session();
             }
             return S_OK;
         }
@@ -238,9 +434,12 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
     std::atomic<float>                m_volume{0.0f};
 
     IMMDeviceEnumerator              *m_enumerator{nullptr};
-    IAudioEndpointVolume             *m_endpoint_volume{nullptr};
+    IAudioSessionManager2            *m_session_manager{nullptr};
+    IAudioSessionControl             *m_session_control{nullptr};
+    ISimpleAudioVolume               *m_simple_volume{nullptr};
     NotificationClient               *m_notify_client{nullptr};
-    VolumeCallback                   *m_volume_callback{nullptr};
+    SessionNotification              *m_session_notification{nullptr};
+    SessionEvents                    *m_session_events{nullptr};
     std::wstring                      m_bound_device_id;
 
     std::mutex                        m_queue_mutex;
@@ -273,8 +472,16 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
         }
     }
 
-    void post_rebind() noexcept {
-        post_task([self = shared_from_this()]() { self->rebind_on_worker(); });
+    void post_rebind_endpoint() noexcept {
+        post_task([self = shared_from_this()]() {
+            self->rebind_endpoint_on_worker();
+        });
+    }
+
+    void post_rebind_session() noexcept {
+        post_task([self = shared_from_this()]() {
+            self->rebind_session_on_worker();
+        });
     }
 
     void post_sync() noexcept {
@@ -390,28 +597,50 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
             }
         }
 
-        rebind_on_worker();
+        rebind_endpoint_on_worker();
+    }
+
+    void unbind_session() noexcept {
+        if (m_session_control != nullptr) {
+            if (m_session_events != nullptr) {
+                m_session_control->UnregisterAudioSessionNotification(
+                    m_session_events);
+            }
+            m_session_control->Release();
+            m_session_control = nullptr;
+        }
+
+        if (m_simple_volume != nullptr) {
+            m_simple_volume->Release();
+            m_simple_volume = nullptr;
+        }
     }
 
     void unbind_endpoint() noexcept {
+        unbind_session();
         m_bound_device_id.clear();
 
-        if (m_endpoint_volume != nullptr) {
-            if (m_volume_callback != nullptr) {
-                m_endpoint_volume->UnregisterControlChangeNotify(
-                    m_volume_callback);
+        if (m_session_manager != nullptr) {
+            if (m_session_notification != nullptr) {
+                m_session_manager->UnregisterSessionNotification(
+                    m_session_notification);
             }
-            m_endpoint_volume->Release();
-            m_endpoint_volume = nullptr;
+            m_session_manager->Release();
+            m_session_manager = nullptr;
         }
     }
 
     void cleanup_com() noexcept {
         unbind_endpoint();
 
-        if (m_volume_callback != nullptr) {
-            m_volume_callback->Release();
-            m_volume_callback = nullptr;
+        if (m_session_events != nullptr) {
+            m_session_events->Release();
+            m_session_events = nullptr;
+        }
+
+        if (m_session_notification != nullptr) {
+            m_session_notification->Release();
+            m_session_notification = nullptr;
         }
 
         if (m_enumerator != nullptr) {
@@ -429,7 +658,7 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
         }
     }
 
-    void rebind_on_worker() noexcept {
+    void rebind_endpoint_on_worker() noexcept {
         if (m_enumerator == nullptr) {
             unbind_endpoint();
             m_volume.store(0.0f, std::memory_order_relaxed);
@@ -438,7 +667,7 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
             return;
         }
 
-        IMMDevice *device = find_bluetooth_device(m_enumerator);
+        IMMDevice *device = get_default_render_device(m_enumerator);
         if (device == nullptr) {
             unbind_endpoint();
             m_volume.store(0.0f, std::memory_order_relaxed);
@@ -455,44 +684,160 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
         }
 
         if (!new_id.empty() && new_id == m_bound_device_id &&
-            m_endpoint_volume != nullptr) {
+            m_session_manager != nullptr) {
             device->Release();
-            sync_on_worker();
+            rebind_session_on_worker();
             return;
         }
 
         unbind_endpoint();
 
-        IAudioEndpointVolume *endpoint = nullptr;
-        const HRESULT         hr =
-            device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL,
-                             nullptr, reinterpret_cast<void **>(&endpoint));
+        IAudioSessionManager2 *manager = nullptr;
+        const HRESULT          hr =
+            device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL,
+                             nullptr, reinterpret_cast<void **>(&manager));
         device->Release();
 
-        if (FAILED(hr) || endpoint == nullptr) {
+        if (FAILED(hr) || manager == nullptr) {
             m_volume.store(0.0f, std::memory_order_relaxed);
             m_state.store(SpeakerDriverState::kUnavailable,
                           std::memory_order_relaxed);
             return;
         }
 
-        m_endpoint_volume = endpoint;
+        m_session_manager = manager;
         m_bound_device_id = std::move(new_id);
 
-        if (m_volume_callback == nullptr) {
-            m_volume_callback =
-                new (std::nothrow) VolumeCallback(weak_from_this());
+        if (m_session_notification == nullptr) {
+            m_session_notification =
+                new (std::nothrow) SessionNotification(weak_from_this());
         }
 
-        if (m_volume_callback != nullptr) {
-            m_endpoint_volume->RegisterControlChangeNotify(m_volume_callback);
+        if (m_session_notification != nullptr) {
+            m_session_manager->RegisterSessionNotification(
+                m_session_notification);
+        }
+
+        rebind_session_on_worker();
+    }
+
+    void rebind_session_on_worker() noexcept {
+        if (m_session_manager == nullptr) {
+            rebind_endpoint_on_worker();
+            return;
+        }
+
+        if (m_session_control != nullptr && m_simple_volume != nullptr) {
+            AudioSessionState cur_state = AudioSessionStateInactive;
+            if (SUCCEEDED(m_session_control->GetState(&cur_state)) &&
+                cur_state == AudioSessionStateActive) {
+                sync_on_worker();
+                return;
+            }
+        }
+
+        IAudioSessionEnumerator *session_enum = nullptr;
+        if (FAILED(m_session_manager->GetSessionEnumerator(&session_enum)) ||
+            session_enum == nullptr) {
+            unbind_session();
+            m_volume.store(0.0f, std::memory_order_relaxed);
+            m_state.store(SpeakerDriverState::kUnavailable,
+                          std::memory_order_relaxed);
+            return;
+        }
+
+        int session_count = 0;
+        session_enum->GetCount(&session_count);
+
+        IAudioSessionControl *active_match   = nullptr;
+        IAudioSessionControl *inactive_match = nullptr;
+
+        for (int i = 0; i < session_count; ++i) {
+            IAudioSessionControl *control = nullptr;
+            if (FAILED(session_enum->GetSession(i, &control)) ||
+                control == nullptr) {
+                continue;
+            }
+
+            AudioSessionState state = AudioSessionStateInactive;
+            if (FAILED(control->GetState(&state)) ||
+                state == AudioSessionStateExpired ||
+                !is_bluetooth_audio_session(control)) {
+                control->Release();
+                continue;
+            }
+
+            if (state == AudioSessionStateActive) {
+                active_match = control;
+                break;
+            }
+
+            if (inactive_match == nullptr) {
+                inactive_match = control;
+            } else {
+                control->Release();
+            }
+        }
+
+        session_enum->Release();
+
+        IAudioSessionControl *matched_control = nullptr;
+        if (active_match != nullptr) {
+            matched_control = active_match;
+            if (inactive_match != nullptr) {
+                inactive_match->Release();
+            }
+        } else {
+            matched_control = inactive_match;
+        }
+
+        if (matched_control == nullptr) {
+            unbind_session();
+            m_volume.store(0.0f, std::memory_order_relaxed);
+            m_state.store(SpeakerDriverState::kUnavailable,
+                          std::memory_order_relaxed);
+            return;
+        }
+
+        if (matched_control == m_session_control &&
+            m_simple_volume != nullptr) {
+            matched_control->Release();
+            sync_on_worker();
+            return;
+        }
+
+        unbind_session();
+
+        ISimpleAudioVolume *simple_vol = nullptr;
+        if (FAILED(matched_control->QueryInterface(
+                __uuidof(ISimpleAudioVolume),
+                reinterpret_cast<void **>(&simple_vol))) ||
+            simple_vol == nullptr) {
+            matched_control->Release();
+            m_volume.store(0.0f, std::memory_order_relaxed);
+            m_state.store(SpeakerDriverState::kUnavailable,
+                          std::memory_order_relaxed);
+            return;
+        }
+
+        m_session_control = matched_control;
+        m_simple_volume   = simple_vol;
+
+        if (m_session_events == nullptr) {
+            m_session_events =
+                new (std::nothrow) SessionEvents(weak_from_this());
+        }
+
+        if (m_session_events != nullptr) {
+            m_session_control->RegisterAudioSessionNotification(
+                m_session_events);
         }
 
         sync_on_worker();
     }
 
     void sync_on_worker() noexcept {
-        if (m_endpoint_volume == nullptr) {
+        if (m_simple_volume == nullptr) {
             m_volume.store(0.0f, std::memory_order_relaxed);
             m_state.store(SpeakerDriverState::kUnavailable,
                           std::memory_order_relaxed);
@@ -502,11 +847,11 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
         BOOL          is_muted = FALSE;
         float         volume   = 0.0f;
 
-        const HRESULT hr_mute  = m_endpoint_volume->GetMute(&is_muted);
-        const HRESULT hr_vol =
-            m_endpoint_volume->GetMasterVolumeLevelScalar(&volume);
+        const HRESULT hr_mute  = m_simple_volume->GetMute(&is_muted);
+        const HRESULT hr_vol   = m_simple_volume->GetMasterVolume(&volume);
 
         if (FAILED(hr_mute) && FAILED(hr_vol)) {
+            unbind_session();
             m_volume.store(0.0f, std::memory_order_relaxed);
             m_state.store(SpeakerDriverState::kUnavailable,
                           std::memory_order_relaxed);
@@ -526,10 +871,10 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
     }
 
     bool set_mute_on_worker(bool mute) noexcept {
-        if (m_endpoint_volume == nullptr) {
+        if (m_simple_volume == nullptr) {
             return false;
         }
-        if (FAILED(m_endpoint_volume->SetMute(mute ? TRUE : FALSE, nullptr))) {
+        if (FAILED(m_simple_volume->SetMute(mute ? TRUE : FALSE, nullptr))) {
             return false;
         }
         sync_on_worker();
@@ -537,15 +882,15 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
     }
 
     bool toggle_mute_on_worker() noexcept {
-        if (m_endpoint_volume == nullptr) {
+        if (m_simple_volume == nullptr) {
             return false;
         }
         BOOL is_muted = FALSE;
-        if (FAILED(m_endpoint_volume->GetMute(&is_muted))) {
+        if (FAILED(m_simple_volume->GetMute(&is_muted))) {
             return false;
         }
-        if (FAILED(m_endpoint_volume->SetMute(is_muted == TRUE ? FALSE : TRUE,
-                                              nullptr))) {
+        if (FAILED(m_simple_volume->SetMute(is_muted == TRUE ? FALSE : TRUE,
+                                            nullptr))) {
             return false;
         }
         sync_on_worker();
@@ -553,12 +898,11 @@ struct SpeakerDriver::Impl : std::enable_shared_from_this<Impl> {
     }
 
     bool set_volume_on_worker(float volume) noexcept {
-        if (m_endpoint_volume == nullptr) {
+        if (m_simple_volume == nullptr) {
             return false;
         }
         const float clamped = std::clamp(volume, 0.0f, 1.0f);
-        if (FAILED(m_endpoint_volume->SetMasterVolumeLevelScalar(clamped,
-                                                                 nullptr))) {
+        if (FAILED(m_simple_volume->SetMasterVolume(clamped, nullptr))) {
             return false;
         }
         sync_on_worker();
@@ -585,7 +929,7 @@ float SpeakerDriver::get_volume() const noexcept {
 }
 
 void SpeakerDriver::refresh_state() noexcept {
-    m_impl->post_rebind();
+    m_impl->post_rebind_session();
 }
 
 bool SpeakerDriver::try_mute_speaker() noexcept {

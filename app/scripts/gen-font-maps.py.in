@@ -1,12 +1,19 @@
+import json
 from pathlib import Path
 import re
 
 FONT_DIR = Path('@CMAKE_CURRENT_SOURCE_DIR@') / 'assets' / 'fonts'
+FONTS_JSON = Path('@CMAKE_CURRENT_SOURCE_DIR@') / 'assets' / 'data' / 'fonts.json'
 OUT_HPP = Path('@CMAKE_BINARY_DIR@') / 'include' / 'variables' / 'font_maps.hpp'
 TARGET_PATH = '../assets/fonts/'
 
 def main():
-	ttf_files = list(sorted(FONT_DIR.glob('*.ttf')))
+	ttf_files = []
+	fonts = json.loads(FONTS_JSON.read_bytes())
+
+	for file in FONT_DIR.glob('*.ttf'):
+		if file.stem in fonts:
+			ttf_files.append(file)
 
 	lines = [
 		'#pragma once\n',

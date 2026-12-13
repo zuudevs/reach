@@ -3,37 +3,28 @@ set(ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets")
 set(IMAGES_DIR "${ASSETS_DIR}/images")
 set(FONTS_DIR "${ASSETS_DIR}/fonts")
 
-if(NOT EXISTS "${ASSETS_DIR}")
-	message(FATAL_ERROR "Not existing directory ${ASSETS_DIR}.")
-
-	if(NOT EXISTS "${IMAGES_DIR}")
-		message(FATAL_ERROR "Not existing directory ${IMAGES_DIR}.")
+foreach(_dir IN ITEMS "${ASSETS_DIR}" "${IMAGES_DIR}" "${FONTS_DIR}" "${SCRIPTS_DIR}")
+	if(NOT EXISTS "${_dir}")
+		message(FATAL_ERROR "Missing directory: ${_dir}")
 	endif()
-	if(NOT EXISTS "${FONTS_DIR}")
-		message(FATAL_ERROR "Not existing directory ${IMAGES_DIR}.")
-	endif()
-endif()
-if(NOT EXISTS "${SCRIPTS_DIR}")
-	message(FATAL_ERROR "Not existing directory ${ASSETS_DIR}.")
+endforeach()
 
-	if(NOT EXISTS "${SCRIPTS_DIR}/gen-atlas-data.py.in")
-		message(FATAL_ERROR "Not existing directory ${ASSETS_DIR}.")
-	endif()
-endif()
-
-configure_file(
-	"${CMAKE_CURRENT_SOURCE_DIR}/scripts/gen-atlas-data.py.in"
-	"${CMAKE_BINARY_DIR}/scripts/gen-atlas-data.py"
-	@ONLY
-	NEWLINE_STYLE LF
+foreach(_py_in IN ITEMS
+	"${SCRIPTS_DIR}/provide-fonts.py.in"
+	"${SCRIPTS_DIR}/gen-atlas-data.py.in"
+	"${SCRIPTS_DIR}/gen-font-maps.py.in"
 )
-
-configure_file(
-	"${CMAKE_CURRENT_SOURCE_DIR}/scripts/gen-font-maps.py.in"
-	"${CMAKE_BINARY_DIR}/scripts/gen-font-maps.py"
-	@ONLY
-	NEWLINE_STYLE LF
-)
+	if(NOT EXISTS "${_py_in}")
+		message(FATAL_ERROR "Missing script template: ${_py_in}")
+	endif()
+	get_filename_component(_py_name "${_py_in}" NAME_WE)
+	configure_file(
+		"${_py_in}"
+		"${CMAKE_BINARY_DIR}/scripts/${_py_name}.py"
+		@ONLY
+		NEWLINE_STYLE LF
+	)
+endforeach()
 
 add_executable(reach
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
@@ -54,6 +45,7 @@ target_link_libraries(reach
 		SDL3::SDL3
 		SDL3_ttf::SDL3_ttf
 		SDL3_image::SDL3_image
+		advapi32
 		ole32
 		uuid
 		windowsapp
@@ -61,6 +53,8 @@ target_link_libraries(reach
 
 target_compile_definitions(reach
 	PRIVATE
+		WIN32_LEAN_AND_MEAN
+		NOMINMAX
 		APP_NAME="Reach"
 		APP_TITLE="com.zuudevs.reach"
 		APP_VERSION="${CMAKE_PROJECT_VERSION}"
@@ -69,22 +63,106 @@ target_compile_definitions(reach
 		WINDOW_BAR_HEIGHT=48
 )
 
-add_custom_target(
-	generate_asset_variables
-	COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/scripts/provide-assets.py"
-	COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different 
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+	target_compile_options(reach
+		PRIVATE
+			-Wall
+			-Wextra
+			-fno-rtti
+			$<$<CONFIG:Debug>:-O0 -g -gcodeview>
+			$<$<CONFIG:RelWithDebInfo>:-O2 -g -gcodeview -flto=thin -DNDEBUG>
+			$<$<CONFIG:Release>:-O3 -flto=thin -DNDEBUG>
+	)
+	if(WIN32)
+		target_link_options(reach
+			PRIVATE
+				-fuse-ld=lld
+				-Wl,/INCREMENTAL:NO
+				$<$<CONFIG:Debug>:-Wl,/DEBUG:GHASH>
+				$<$<CONFIG:RelWithDebInfo>:-Wl,/DEBUG:GHASH,/OPT:REF,/OPT:ICF>
+				$<$<CONFIG:Release>:-Wl,/OPT:REF,/OPT:ICF,/SUBSYSTEM:WINDOWS,/ENTRY:mainCRTStartup>
+		)
+	endif()
+endif()
+
+target_precompile_headers(reach
+	PRIVATE
+		<atomic>
+		<cstddef>
+		<cstdint>
+		<functional>
+		<memory>
+		<mutex>
+		<string>
+		<string_view>
+		<utility>
+		<vector>
+		<SDL3/SDL.h>
+		<SDL3_ttf/SDL_ttf.h>
+		<SDL3_image/SDL_image.h>
+)
+
+file(GLOB _image_files CONFIGURE_DEPENDS "${IMAGES_DIR}/*")
+
+set(_gen_out_dir "${CMAKE_BINARY_DIR}/include/variables")
+set(_atlas_hpp "${_gen_out_dir}/atlas_data.hpp")
+set(_font_maps_hpp "${_gen_out_dir}/font_maps.hpp")
+
+add_custom_command(
+	OUTPUT "${_atlas_hpp}" "${_font_maps_hpp}"
+	COMMAND ${Python3_EXECUTABLE} "${CMAKE_BINARY_DIR}/scripts/provide-fonts.py"
+	COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/assets/fonts"
+	COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
 		"${FONTS_DIR}" "${CMAKE_BINARY_DIR}/assets/fonts"
-	COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different 
+	COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
 		"${IMAGES_DIR}" "${CMAKE_BINARY_DIR}/assets/images"
-	COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/include"
+	COMMAND ${CMAKE_COMMAND} -E make_directory "${_gen_out_dir}"
 	COMMAND ${Python3_EXECUTABLE} "${CMAKE_BINARY_DIR}/scripts/gen-atlas-data.py"
 	COMMAND ${Python3_EXECUTABLE} "${CMAKE_BINARY_DIR}/scripts/gen-font-maps.py"
-	BYPRODUCTS 
-		"${CMAKE_BINARY_DIR}/include/variables/atlas_data.hpp"
-		"${CMAKE_BINARY_DIR}/include/variables/font_maps.hpp"
-	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+	DEPENDS
+		"${CMAKE_BINARY_DIR}/scripts/provide-fonts.py"
+		"${CMAKE_BINARY_DIR}/scripts/gen-atlas-data.py"
+		"${CMAKE_BINARY_DIR}/scripts/gen-font-maps.py"
+		${_image_files}
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 	VERBATIM
 )
 
+add_custom_target(generate_asset_variables DEPENDS "${_atlas_hpp}" "${_font_maps_hpp}")
 add_dependencies(reach generate_asset_variables)
-add_dependencies(reach format)
+
+if(WIN32)
+	add_custom_command(TARGET reach POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different
+			$<TARGET_RUNTIME_DLLS:reach>
+			$<TARGET_FILE_DIR:reach>
+		COMMAND_EXPAND_LISTS
+		VERBATIM
+	)
+endif()
+
+include(GNUInstallDirs)
+
+install(
+	TARGETS reach
+	RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+)
+
+if(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
+	set(_vcpkg_bin_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}$<IF:$<CONFIG:Debug>,/debug,>/bin")
+	install(
+		DIRECTORY "${_vcpkg_bin_dir}/"
+		DESTINATION "${CMAKE_INSTALL_BINDIR}"
+		FILES_MATCHING PATTERN "*.dll"
+	)
+endif()
+
+install(
+	DIRECTORY "${FONTS_DIR}/"
+	DESTINATION "assets/fonts"
+)
+
+install(
+	DIRECTORY "${IMAGES_DIR}/"
+	DESTINATION "assets/images"
+)

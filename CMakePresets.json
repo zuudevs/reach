@@ -12,6 +12,7 @@
 				"CMAKE_CXX_STANDARD": "23",
 				"CMAKE_CXX_STANDARD_REQUIRED": "ON",
 				"CMAKE_CXX_EXTENSIONS": "OFF",
+				"CMAKE_CXX_SCAN_FOR_MODULES": "OFF",
 				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
 				"CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
 			}
@@ -26,7 +27,10 @@
 			},
 			"cacheVariables": {
 				"CMAKE_C_COMPILER": "clang",
-				"CMAKE_CXX_COMPILER": "clang++"
+				"CMAKE_CXX_COMPILER": "clang++",
+				"CMAKE_C_COMPILER_TARGET": "i686-pc-windows-msvc",
+				"CMAKE_CXX_COMPILER_TARGET": "i686-pc-windows-msvc",
+				"VCPKG_TARGET_TRIPLET": "x86-windows"
 			}
 		},
 		{
@@ -39,12 +43,15 @@
 			},
 			"cacheVariables": {
 				"CMAKE_C_COMPILER": "clang",
-				"CMAKE_CXX_COMPILER": "clang++"
+				"CMAKE_CXX_COMPILER": "clang++",
+				"CMAKE_C_COMPILER_TARGET": "x86_64-pc-windows-msvc",
+				"CMAKE_CXX_COMPILER_TARGET": "x86_64-pc-windows-msvc",
+				"VCPKG_TARGET_TRIPLET": "x64-windows"
 			}
 		},
 		{
 			"name": "reach-debug-x86",
-			"displayName": "UI Debug",
+			"displayName": "Reach Debug (x86)",
 			"inherits": "windows-x86",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Debug"
@@ -52,7 +59,7 @@
 		},
 		{
 			"name": "reach-relwithdebinfo-x86",
-			"displayName": "UI Release with Debug Info",
+			"displayName": "Reach RelWithDebInfo (x86)",
 			"inherits": "windows-x86",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "RelWithDebInfo"
@@ -60,7 +67,7 @@
 		},
 		{
 			"name": "reach-release-x86",
-			"displayName": "UI Release",
+			"displayName": "Reach Release (x86)",
 			"inherits": "windows-x86",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Release"
@@ -68,7 +75,7 @@
 		},
 		{
 			"name": "reach-debug-x64",
-			"displayName": "UI Debug",
+			"displayName": "Reach Debug (x64)",
 			"inherits": "windows-x64",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Debug"
@@ -76,7 +83,7 @@
 		},
 		{
 			"name": "reach-relwithdebinfo-x64",
-			"displayName": "UI Release with Debug Info",
+			"displayName": "Reach RelWithDebInfo (x64)",
 			"inherits": "windows-x64",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "RelWithDebInfo"
@@ -84,7 +91,7 @@
 		},
 		{
 			"name": "reach-release-x64",
-			"displayName": "UI Release",
+			"displayName": "Reach Release (x64)",
 			"inherits": "windows-x64",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Release"
@@ -95,32 +102,32 @@
 		{
 			"name": "reach-debug-x86",
 			"configurePreset": "reach-debug-x86",
-			"displayName": "Reach Debug x86"
+			"displayName": "Reach Debug (x86)"
 		},
 		{
 			"name": "reach-relwithdebinfo-x86",
 			"configurePreset": "reach-relwithdebinfo-x86",
-			"displayName": "Reach Release with Debug Info x86"
+			"displayName": "Reach RelWithDebInfo (x86)"
 		},
 		{
 			"name": "reach-release-x86",
 			"configurePreset": "reach-release-x86",
-			"displayName": "Reach Release x86"
+			"displayName": "Reach Release (x86)"
 		},
 		{
 			"name": "reach-debug-x64",
 			"configurePreset": "reach-debug-x64",
-			"displayName": "Reach Debug x64"
+			"displayName": "Reach Debug (x64)"
 		},
 		{
 			"name": "reach-relwithdebinfo-x64",
 			"configurePreset": "reach-relwithdebinfo-x64",
-			"displayName": "Reach Release with Debug Info x64"
+			"displayName": "Reach RelWithDebInfo (x64)"
 		},
 		{
 			"name": "reach-release-x64",
 			"configurePreset": "reach-release-x64",
-			"displayName": "Reach Release x64"
+			"displayName": "Reach Release (x64)"
 		}
 	],
 	"workflowPresets": []
