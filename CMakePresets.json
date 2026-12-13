@@ -58,6 +58,14 @@
 			}
 		},
 		{
+			"name": "reach-coverage-x86",
+			"displayName": "Reach Coverage (x86)",
+			"inherits": "reach-debug-x86",
+			"cacheVariables": {
+				"ENABLE_COVERAGE": "ON"
+			}
+		},
+		{
 			"name": "reach-relwithdebinfo-x86",
 			"displayName": "Reach RelWithDebInfo (x86)",
 			"inherits": "windows-x86",
@@ -79,6 +87,14 @@
 			"inherits": "windows-x64",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Debug"
+			}
+		},
+		{
+			"name": "reach-coverage-x64",
+			"displayName": "Reach Coverage (x64)",
+			"inherits": "reach-debug-x64",
+			"cacheVariables": {
+				"ENABLE_COVERAGE": "ON"
 			}
 		},
 		{
@@ -105,6 +121,11 @@
 			"displayName": "Reach Debug (x86)"
 		},
 		{
+			"name": "reach-coverage-x86",
+			"configurePreset": "reach-coverage-x86",
+			"displayName": "Reach Coverage (x86)"
+		},
+		{
 			"name": "reach-relwithdebinfo-x86",
 			"configurePreset": "reach-relwithdebinfo-x86",
 			"displayName": "Reach RelWithDebInfo (x86)"
@@ -118,6 +139,11 @@
 			"name": "reach-debug-x64",
 			"configurePreset": "reach-debug-x64",
 			"displayName": "Reach Debug (x64)"
+		},
+		{
+			"name": "reach-coverage-x64",
+			"configurePreset": "reach-coverage-x64",
+			"displayName": "Reach Coverage (x64)"
 		},
 		{
 			"name": "reach-relwithdebinfo-x64",

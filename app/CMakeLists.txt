@@ -64,6 +64,12 @@ target_compile_definitions(reach
 		WINDOW_BAR_HEIGHT=48
 )
 
+if(CLANG_TIDY_EXE AND TARGET reach)
+    set_target_properties(reach PROPERTIES
+        CXX_CLANG_TIDY "${CLANG_TIDY_EXE}"
+    )
+endif()
+
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 	if(CMAKE_CXX_COMPILER_TARGET MATCHES "^i686")
 		set(_arch_release_flags -msse2 -mfpmath=sse)
@@ -185,26 +191,30 @@ endif()
 
 include(GNUInstallDirs)
 
-install(
-	TARGETS reach
-	RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
-)
-
-if(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
-	set(_vcpkg_bin_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}$<IF:$<CONFIG:Debug>,/debug,>/bin")
+if(${ENABLE_COVERAGE} EQUAL FALSE)
 	install(
-		DIRECTORY "${_vcpkg_bin_dir}/"
-		DESTINATION "${CMAKE_INSTALL_BINDIR}"
-		FILES_MATCHING PATTERN "*.dll"
+		TARGETS reach
+		RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 	)
+
+	if(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
+		set(_vcpkg_bin_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}$<IF:$<CONFIG:Debug>,/debug,>/bin")
+		install(
+			DIRECTORY "${_vcpkg_bin_dir}/"
+			DESTINATION "${CMAKE_INSTALL_BINDIR}"
+			FILES_MATCHING PATTERN "*.dll"
+		)
+	endif()
+
+	install(
+		DIRECTORY "${FONTS_DIR}/"
+		DESTINATION "assets/fonts"
+	)
+
+	install(
+		DIRECTORY "${IMAGES_DIR}/"
+		DESTINATION "assets/images"
+	)
+else()
+	# coverage dist for coverage output
 endif()
-
-install(
-	DIRECTORY "${FONTS_DIR}/"
-	DESTINATION "assets/fonts"
-)
-
-install(
-	DIRECTORY "${IMAGES_DIR}/"
-	DESTINATION "assets/images"
-)

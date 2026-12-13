@@ -6,10 +6,10 @@
 namespace app::util {
 
 bool FontPool::load_font(variable::FontId id, float font_size) {
-    const auto            idx = static_cast<std::size_t>(id);
-    constexpr std::size_t path_size =
+    const auto idx = static_cast<std::size_t>(id);
+    constexpr std::size_t kPathSize =
         sizeof(variable::kFontPaths) / sizeof(const char *);
-    if (idx >= path_size) {
+    if (idx >= kPathSize) {
         return false;
     }
 
@@ -20,16 +20,18 @@ bool FontPool::load_font(variable::FontId id, float font_size) {
     }
 
     TTF_Font *raw_font = TTF_OpenFont(variable::kFontPaths[idx], font_size);
-    if (!raw_font) {
+    if (raw_font == nullptr) {
         std::println(stderr, "TTF_OpenFont failed: {}", SDL_GetError());
         return false;
     }
 
-    fonts_.push_back(FontEntry{
-        .id        = id,
-        .font_size = font_size,
-        .font_ptr  = font_ptr_t{raw_font, &TTF_CloseFont},
-    });
+    fonts_.push_back(
+        FontEntry{
+            .id        = id,
+            .font_size = font_size,
+            .font_ptr  = font_ptr_t{raw_font, &TTF_CloseFont},
+        }
+    );
     return true;
 }
 
@@ -40,25 +42,27 @@ TTF_Font *FontPool::get(variable::FontId id, float font_size) noexcept {
         }
     }
 
-    const auto            idx = static_cast<std::size_t>(id);
-    constexpr std::size_t path_size =
+    const auto idx = static_cast<std::size_t>(id);
+    constexpr std::size_t kPathSize =
         sizeof(variable::kFontPaths) / sizeof(const char *);
-    if (idx >= path_size) {
+    if (idx >= kPathSize) {
         return nullptr;
     }
 
     TTF_Font *raw_font = TTF_OpenFont(variable::kFontPaths[idx], font_size);
-    if (!raw_font) {
+    if (raw_font == nullptr) {
         std::println(stderr, "TTF_OpenFont failed: {}", SDL_GetError());
         return nullptr;
     }
 
     try {
-        fonts_.push_back(FontEntry{
-            .id        = id,
-            .font_size = font_size,
-            .font_ptr  = font_ptr_t{raw_font, &TTF_CloseFont},
-        });
+        fonts_.push_back(
+            FontEntry{
+                .id        = id,
+                .font_size = font_size,
+                .font_ptr  = font_ptr_t{raw_font, &TTF_CloseFont},
+            }
+        );
         return fonts_.back().font_ptr.get();
     } catch (...) {
         TTF_CloseFont(raw_font);

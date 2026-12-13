@@ -14,7 +14,7 @@ enum class BluetoothBtnState : unsigned char {
 };
 
 class BluetoothBtn final : public AtlasButton<BluetoothBtnState> {
-  public:
+public:
     BluetoothBtn() noexcept
         : AtlasButton<BluetoothBtnState>(
               BluetoothBtnState::kDisabled,
@@ -23,8 +23,9 @@ class BluetoothBtn final : public AtlasButton<BluetoothBtnState> {
                   variable::AssetId::kBluetoothEnabled,
                   variable::AssetId::kBluetoothConnected,
               },
-              [this]() { toggle(); }),
-          driver_(driver::BluetoothDriver::GetInstance()) {
+              [this] { toggle(); }
+          )
+        , driver_(driver::BluetoothDriver::get_instance()) {
         sync_state();
     }
 
@@ -33,7 +34,7 @@ class BluetoothBtn final : public AtlasButton<BluetoothBtnState> {
     BluetoothBtn(BluetoothBtn &&)                 = delete;
     BluetoothBtn &operator=(BluetoothBtn &&)      = delete;
 
-    void          toggle() noexcept {
+    void toggle() noexcept {
         const auto state   = driver_.get_state();
         const bool changed = (state == driver::BluetoothDriverState::kDisabled)
                                  ? driver_.try_enable()
@@ -51,7 +52,7 @@ class BluetoothBtn final : public AtlasButton<BluetoothBtnState> {
         AtlasButton<BluetoothBtnState>::render(renderer);
     }
 
-  private:
+private:
     driver::BluetoothDriver &driver_;
 
     [[nodiscard]] static constexpr BluetoothBtnState
@@ -62,8 +63,7 @@ class BluetoothBtn final : public AtlasButton<BluetoothBtnState> {
         case driver::BluetoothDriverState::kEnabled:
             return BluetoothBtnState::kEnabled;
         case driver::BluetoothDriverState::kDisabled:
-        default:
-            return BluetoothBtnState::kDisabled;
+        default: return BluetoothBtnState::kDisabled;
         }
     }
 };

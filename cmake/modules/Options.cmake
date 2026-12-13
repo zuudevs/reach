@@ -1,0 +1,1 @@
+option(ENABLE_COVERAGE "Enable LLVM source-based code coverage" OFF)

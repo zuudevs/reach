@@ -7,24 +7,24 @@
 namespace app::widget {
 
 class Drawable {
-  protected:
+protected:
     SDL_FRect bounds_{};
 
-  public:
+public:
     Drawable()          = default;
     virtual ~Drawable() = default;
 
     [[nodiscard]] virtual SDL_FPoint
     measure(const SDL_FPoint &available) const {
         (void)available;
-        return SDL_FPoint{0.0f, 0.0f};
+        return SDL_FPoint{0.0F, 0.0F};
     }
 
     virtual void layout(const SDL_FRect &available) { bounds_ = available; }
     virtual void dispatch(SDL_Event *event) { (void)event; }
     virtual void render(SDL_Renderer *renderer) = 0;
 
-    [[nodiscard]] const SDL_FRect &getBounds() const noexcept {
+    [[nodiscard]] const SDL_FRect &get_bounds() const noexcept {
         return bounds_;
     }
 };

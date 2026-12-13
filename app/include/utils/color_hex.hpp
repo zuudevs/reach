@@ -29,16 +29,21 @@ namespace {
         return _{};
     }
 
-    const auto begin = val[0] == '#' ? val.data() + 1 : val.data();
-    const auto end   = val.data() + val.size();
+    const auto *const begin = val[0] == '#' ? val.data() + 1 : val.data();
+    const auto *const end   = val.data() + val.size();
 
-    return _{.r = static_cast<unsigned char>(parse_hex(begin[0]) << 4 |
-                                             parse_hex(begin[1])),
-             .g = static_cast<unsigned char>(parse_hex(begin[2]) << 4 |
-                                             parse_hex(begin[3])),
-             .b = static_cast<unsigned char>(parse_hex(begin[4]) << 4 |
-                                             parse_hex(begin[5])),
-             .a = 255};
+    return _{
+        .r = static_cast<unsigned char>(
+            parse_hex(begin[0]) << 4 | parse_hex(begin[1])
+        ),
+        .g = static_cast<unsigned char>(
+            parse_hex(begin[2]) << 4 | parse_hex(begin[3])
+        ),
+        .b = static_cast<unsigned char>(
+            parse_hex(begin[4]) << 4 | parse_hex(begin[5])
+        ),
+        .a = 255,
+    };
 }
 
 [[nodiscard]] constexpr auto rgba(std::string_view val) noexcept {
@@ -55,17 +60,23 @@ namespace {
         return _{r, g, b, a};
     }
 
-    const auto begin = val[0] == '#' ? val.data() + 1 : val.data();
-    const auto end   = val.data() + val.size();
+    const auto *const begin = val[0] == '#' ? val.data() + 1 : val.data();
+    const auto *const end   = val.data() + val.size();
 
-    return _{.r = static_cast<unsigned char>(parse_hex(begin[0]) << 4 |
-                                             parse_hex(begin[1])),
-             .g = static_cast<unsigned char>(parse_hex(begin[2]) << 4 |
-                                             parse_hex(begin[3])),
-             .b = static_cast<unsigned char>(parse_hex(begin[4]) << 4 |
-                                             parse_hex(begin[5])),
-             .a = static_cast<unsigned char>(parse_hex(begin[7]) << 4 |
-                                             parse_hex(begin[8]))};
+    return _{
+        .r = static_cast<unsigned char>(
+            parse_hex(begin[0]) << 4 | parse_hex(begin[1])
+        ),
+        .g = static_cast<unsigned char>(
+            parse_hex(begin[2]) << 4 | parse_hex(begin[3])
+        ),
+        .b = static_cast<unsigned char>(
+            parse_hex(begin[4]) << 4 | parse_hex(begin[5])
+        ),
+        .a = static_cast<unsigned char>(
+            parse_hex(begin[7]) << 4 | parse_hex(begin[8])
+        ),
+    };
 }
 
 } // namespace app::util

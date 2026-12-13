@@ -16,16 +16,17 @@ enum class RecordBtnState : unsigned char {
 };
 
 class RecordBtn final : public AtlasButton<RecordBtnState> {
-  public:
+public:
     RecordBtn()
         : AtlasButton<RecordBtnState>(
               RecordBtnState::kNotRecording,
               {variable::AssetId::kNotRecording, variable::AssetId::kRecording},
-              [this]() {
-                  auto &rec = driver::RecorderDriver::GetInstance();
+              [this] {
+                  auto &rec = driver::RecorderDriver::get_instance();
                   rec.try_toggle_recording();
                   sync();
-              }) {}
+              }
+          ) {}
 
     void bind_label(widget::Label &label) noexcept {
         timer_label_ = &label;
@@ -34,8 +35,8 @@ class RecordBtn final : public AtlasButton<RecordBtnState> {
     }
 
     bool sync() {
-        auto &bt  = driver::BluetoothDriver::GetInstance();
-        auto &rec = driver::RecorderDriver::GetInstance();
+        auto &bt  = driver::BluetoothDriver::get_instance();
+        auto &rec = driver::RecorderDriver::get_instance();
 
         const bool bt_connected =
             (bt.get_state() == driver::BluetoothDriverState::kConnected);
@@ -56,18 +57,19 @@ class RecordBtn final : public AtlasButton<RecordBtnState> {
         if (timer_label_ != nullptr) {
             const std::uint64_t total_sec =
                 (current_rec == driver::RecorderDriverState::kRecording)
-                    ? (rec.get_elapsed_ms() / 1000ull)
-                    : 0ull;
+                    ? (rec.get_elapsed_ms() / 1000ULL)
+                    : 0ULL;
 
             if (total_sec != last_sec_) {
                 last_sec_ = total_sec;
 
-                const std::uint64_t hours   = total_sec / 3600ull;
-                const std::uint64_t minutes = (total_sec % 3600ull) / 60ull;
-                const std::uint64_t seconds = total_sec % 60ull;
+                const std::uint64_t hours   = total_sec / 3600ULL;
+                const std::uint64_t minutes = (total_sec % 3600ULL) / 60ULL;
+                const std::uint64_t seconds = total_sec % 60ULL;
 
                 timer_label_->set_text(
-                    std::format("{:02}:{:02}:{:02}", hours, minutes, seconds));
+                    std::format("{:02}:{:02}:{:02}", hours, minutes, seconds)
+                );
                 return true;
             }
         }
@@ -79,9 +81,9 @@ class RecordBtn final : public AtlasButton<RecordBtnState> {
         AtlasButton<RecordBtnState>::render(renderer);
     }
 
-  private:
+private:
     widget::Label *timer_label_{nullptr};
-    std::uint64_t  last_sec_{~std::uint64_t{}};
+    std::uint64_t last_sec_{~std::uint64_t{}};
 };
 
 } // namespace app::ui

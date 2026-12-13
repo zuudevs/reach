@@ -9,8 +9,8 @@
 namespace app::widget {
 
 class Box {
-  public:
-    SDL_FRect     dst_{};
+public:
+    SDL_FRect dst_{};
     unsigned char r_{};
     unsigned char g_{};
     unsigned char b_{};
@@ -19,18 +19,27 @@ class Box {
     Box() = default;
 
     Box(SDL_FRect dst, SDL_Color color = SDL_Color{}) noexcept
-        : dst_(dst), r_(color.r), g_(color.g), b_(color.b), a_(color.a) {}
+        : dst_(dst)
+        , r_(color.r)
+        , g_(color.g)
+        , b_(color.b)
+        , a_(color.a) {}
 
-    Box(SDL_FRect dst, std::string_view color_hex) noexcept : dst_(dst) {
+    Box(SDL_FRect dst, std::string_view color_hex) noexcept
+        : dst_(dst) {
         auto [r, g, b, a] = util::rgb(color_hex);
-        r_                = r;
-        g_                = g;
-        b_                = b;
-        a_                = a;
+
+        r_ = r;
+        g_ = g;
+        b_ = b;
+        a_ = a;
     }
 
     void render(SDL_Renderer *renderer) {
-        unsigned char r{}, g{}, b{}, a{};
+        unsigned char r{};
+        unsigned char g{};
+        unsigned char b{};
+        unsigned char a{};
 
         SDL_GetRenderDrawColor(renderer, &r, &g, &b, &a);
         SDL_SetRenderDrawColor(renderer, r_, g_, b_, a_);
@@ -47,10 +56,11 @@ class Box {
 
     void set_color(std::string_view color_hex) noexcept {
         auto [r, g, b, a] = util::rgb(color_hex);
-        r_                = r;
-        g_                = g;
-        b_                = b;
-        a_                = a;
+
+        r_ = r;
+        g_ = g;
+        b_ = b;
+        a_ = a;
     }
 };
 

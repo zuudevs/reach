@@ -20,54 +20,56 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Audio.h>
 
+using namespace winrt;
+using namespace winrt::Windows::Devices::Enumeration;
+using namespace winrt::Windows::Media::Audio;
+
 namespace app::driver {
 
 struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
     struct AudioSinkEntry {
-        winrt::Windows::Media::Audio::AudioPlaybackConnection conn{nullptr};
-        winrt::event_token                                    state_token{};
+        AudioPlaybackConnection conn{nullptr};
+        event_token state_token{};
     };
 
     std::atomic<BluetoothDriverState> m_state{BluetoothDriverState::kDisabled};
 
-    std::mutex                        m_data_mutex;
-    winrt::Windows::Devices::Radios::Radio              m_radio{nullptr};
-    bool                                                m_radio_on{false};
-    std::unordered_set<std::wstring>                    m_connected_ids;
-    std::unordered_map<std::wstring, AudioSinkEntry>    m_audio_sinks;
+    std::mutex m_data_mutex;
+    Windows::Devices::Radios::Radio m_radio{nullptr};
+    bool m_radio_on{false};
+    std::unordered_set<std::wstring> m_connected_ids;
+    std::unordered_map<std::wstring, AudioSinkEntry> m_audio_sinks;
 
-    winrt::event_token                                  m_radio_token{};
-    winrt::Windows::Devices::Enumeration::DeviceWatcher m_classic_watcher{
-        nullptr};
-    winrt::event_token m_classic_added_token{};
-    winrt::event_token m_classic_updated_token{};
-    winrt::event_token m_classic_removed_token{};
+    event_token m_radio_token{};
+    DeviceWatcher m_classic_watcher{nullptr};
+    event_token m_classic_added_token{};
+    event_token m_classic_updated_token{};
+    event_token m_classic_removed_token{};
 
-    winrt::Windows::Devices::Enumeration::DeviceWatcher m_ble_watcher{nullptr};
-    winrt::event_token                                  m_ble_added_token{};
-    winrt::event_token                                  m_ble_updated_token{};
-    winrt::event_token                                  m_ble_removed_token{};
+    DeviceWatcher m_ble_watcher{nullptr};
+    event_token m_ble_added_token{};
+    event_token m_ble_updated_token{};
+    event_token m_ble_removed_token{};
 
-    winrt::Windows::Devices::Enumeration::DeviceWatcher m_audio_sink_watcher{
-        nullptr};
-    winrt::event_token                m_audio_sink_added_token{};
-    winrt::event_token                m_audio_sink_removed_token{};
+    DeviceWatcher m_audio_sink_watcher{nullptr};
+    event_token m_audio_sink_added_token{};
+    event_token m_audio_sink_removed_token{};
 
-    std::mutex                        m_queue_mutex;
-    std::condition_variable           m_queue_cv;
+    std::mutex m_queue_mutex;
+    std::condition_variable m_queue_cv;
     std::queue<std::function<void()>> m_tasks;
-    bool                              m_stopping{false};
-    std::thread                       m_worker;
-    StateCallback                     m_on_state_changed;
+    bool m_stopping{false};
+    std::thread m_worker;
+    StateCallback m_on_state_changed;
 
-    void                              start() {
+    void start() {
         auto ready  = std::make_shared<std::promise<void>>();
         auto future = ready->get_future();
 
-        m_worker    = std::thread(
-            [self = shared_from_this(), ready = std::move(ready)]() mutable {
-                self->worker_loop(std::move(ready));
-            });
+        m_worker = std::thread([self  = shared_from_this(),
+                                ready = std::move(ready)] mutable {
+            self->worker_loop(std::move(ready));
+        });
 
         future.wait();
     }
@@ -77,6 +79,7 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
             std::lock_guard lock(m_queue_mutex);
             m_stopping = true;
         }
+
         m_queue_cv.notify_all();
 
         if (m_worker.joinable()) {
@@ -85,7 +88,7 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
     }
 
     void post_refresh() noexcept {
-        post_task([self = shared_from_this()]() { self->refresh_on_worker(); });
+        post_task([self = shared_from_this()] { self->refresh_on_worker(); });
     }
 
     bool set_enabled(bool enable) noexcept {
@@ -95,13 +98,16 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
 
             {
                 std::lock_guard lock(m_queue_mutex);
+
                 if (m_stopping) {
                     return false;
                 }
-                m_tasks.push([self = shared_from_this(), enable, promise]() {
+
+                m_tasks.push([self = shared_from_this(), enable, promise] {
                     promise->set_value(self->set_enabled_on_worker(enable));
                 });
             }
+
             m_queue_cv.notify_one();
 
             return future.get();
@@ -112,28 +118,34 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
 
     void set_callback(StateCallback cb) noexcept {
         std::lock_guard lock(m_data_mutex);
+
         m_on_state_changed = std::move(cb);
     }
 
-  private:
+private:
     void post_task(std::function<void()> fn) noexcept {
         try {
             {
                 std::lock_guard lock(m_queue_mutex);
+
                 if (m_stopping) {
                     return;
                 }
+
                 m_tasks.push(std::move(fn));
             }
+
             m_queue_cv.notify_one();
         } catch (...) {
         }
     }
 
-    void worker_loop(std::shared_ptr<std::promise<void>> ready) noexcept {
+    void
+    worker_loop(const std::shared_ptr<std::promise<void>> &ready) noexcept {
         bool com_initialized = false;
         try {
-            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            init_apartment(apartment_type::multi_threaded);
+
             com_initialized = true;
         } catch (...) {
         }
@@ -145,14 +157,17 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
             std::function<void()> task;
             {
                 std::unique_lock lock(m_queue_mutex);
-                m_queue_cv.wait(
-                    lock, [this]() { return m_stopping || !m_tasks.empty(); });
+
+                m_queue_cv.wait(lock, [this] {
+                    return m_stopping || !m_tasks.empty();
+                });
 
                 if (m_stopping && m_tasks.empty()) {
                     break;
                 }
 
                 task = std::move(m_tasks.front());
+
                 m_tasks.pop();
             }
 
@@ -167,16 +182,16 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
         cleanup_winrt();
 
         if (com_initialized) {
-            winrt::uninit_apartment();
+            uninit_apartment();
         }
     }
 
     void init_winrt() noexcept {
         try {
-            using namespace winrt::Windows::Devices::Radios;
-            using namespace winrt::Windows::Devices::Bluetooth;
-            using namespace winrt::Windows::Devices::Enumeration;
-            using namespace winrt::Windows::Media::Audio;
+            using namespace Windows::Devices::Radios;
+            using namespace Windows::Devices::Bluetooth;
+            using namespace Windows::Devices::Enumeration;
+            using namespace Windows::Media::Audio;
 
             Radio::RequestAccessAsync().get();
 
@@ -184,41 +199,53 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
             for (const auto &radio : radios) {
                 if (radio.Kind() == RadioKind::Bluetooth) {
                     std::weak_ptr<Impl> weak_self = weak_from_this();
-                    auto                token     = radio.StateChanged(
+
+                    auto token = radio.StateChanged(
                         [weak_self](
                             Radio const &sender,
-                            winrt::Windows::Foundation::IInspectable const &) {
+                            Windows::Foundation::IInspectable const &
+                        ) {
                             if (auto self = weak_self.lock()) {
                                 self->on_radio_state_changed(sender.State());
                             }
-                        });
+                        }
+                    );
 
                     std::lock_guard lock(m_data_mutex);
+
                     m_radio       = radio;
                     m_radio_token = token;
                     m_radio_on    = (radio.State() == RadioState::On);
+
                     break;
                 }
             }
 
-            auto setup_conn_watcher = [this](winrt::hstring const &selector,
-                                             DeviceWatcher        &out_watcher,
-                                             winrt::event_token   &out_added,
-                                             winrt::event_token   &out_updated,
-                                             winrt::event_token   &out_removed,
-                                             bool open_sinks_on_connect) {
+            auto setup_conn_watcher = [this](
+                                          hstring const &selector,
+                                          DeviceWatcher &out_watcher,
+                                          event_token &out_added,
+                                          event_token &out_updated,
+                                          event_token &out_removed,
+                                          bool open_sinks_on_connect
+                                      ) {
                 auto watcher = DeviceInformation::CreateWatcher(selector);
                 std::weak_ptr<Impl> weak_self = weak_from_this();
 
-                auto                added_tok = watcher.Added(
-                    [weak_self, open_sinks_on_connect](
-                        DeviceWatcher const &, DeviceInformation const &info) {
+                auto added_tok =
+                    watcher.Added([weak_self, open_sinks_on_connect](
+                                      DeviceWatcher const &,
+                                      DeviceInformation const &info
+                                  ) {
                         if (auto self = weak_self.lock()) {
                             const auto id = info.Id();
+
                             self->on_device_added(
-                                std::wstring(id.c_str(), id.size()));
+                                std::wstring(id.c_str(), id.size())
+                            );
+
                             if (open_sinks_on_connect) {
-                                self->post_task([self]() {
+                                self->post_task([self] {
                                     self->open_closed_sinks_on_worker();
                                 });
                             }
@@ -228,31 +255,40 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
                 auto updated_tok =
                     watcher.Updated([weak_self, open_sinks_on_connect](
                                         DeviceWatcher const &,
-                                        DeviceInformationUpdate const &info) {
+                                        DeviceInformationUpdate const &info
+                                    ) {
                         if (auto self = weak_self.lock()) {
                             const auto id = info.Id();
+
                             self->on_device_added(
-                                std::wstring(id.c_str(), id.size()));
+                                std::wstring(id.c_str(), id.size())
+                            );
+
                             if (open_sinks_on_connect) {
-                                self->post_task([self]() {
+                                self->post_task([self] {
                                     self->open_closed_sinks_on_worker();
                                 });
                             }
                         }
                     });
 
-                auto removed_tok = watcher.Removed(
-                    [weak_self](DeviceWatcher const &,
-                                DeviceInformationUpdate const &info) {
+                auto removed_tok =
+                    watcher.Removed([weak_self](
+                                        DeviceWatcher const &,
+                                        DeviceInformationUpdate const &info
+                                    ) {
                         if (auto self = weak_self.lock()) {
                             const auto id = info.Id();
+
                             self->on_device_removed(
-                                std::wstring(id.c_str(), id.size()));
+                                std::wstring(id.c_str(), id.size())
+                            );
                         }
                     });
 
                 {
                     std::lock_guard lock(m_data_mutex);
+
                     out_watcher = watcher;
                     out_added   = added_tok;
                     out_updated = updated_tok;
@@ -264,40 +300,60 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
 
             setup_conn_watcher(
                 BluetoothDevice::GetDeviceSelectorFromConnectionStatus(
-                    BluetoothConnectionStatus::Connected),
-                m_classic_watcher, m_classic_added_token,
-                m_classic_updated_token, m_classic_removed_token, true);
+                    BluetoothConnectionStatus::Connected
+                ),
+
+                m_classic_watcher,
+                m_classic_added_token,
+                m_classic_updated_token,
+                m_classic_removed_token,
+                true
+            );
 
             setup_conn_watcher(
                 BluetoothLEDevice::GetDeviceSelectorFromConnectionStatus(
-                    BluetoothConnectionStatus::Connected),
-                m_ble_watcher, m_ble_added_token, m_ble_updated_token,
-                m_ble_removed_token, false);
+                    BluetoothConnectionStatus::Connected
+                ),
+
+                m_ble_watcher,
+                m_ble_added_token,
+                m_ble_updated_token,
+                m_ble_removed_token,
+                false
+            );
 
             {
                 auto sink_watcher = DeviceInformation::CreateWatcher(
-                    AudioPlaybackConnection::GetDeviceSelector());
+                    AudioPlaybackConnection::GetDeviceSelector()
+                );
+
                 std::weak_ptr<Impl> weak_self = weak_from_this();
 
-                auto                added_tok = sink_watcher.Added(
-                    [weak_self](DeviceWatcher const &,
-                                DeviceInformation const &info) {
+                auto added_tok =
+                    sink_watcher.Added([weak_self](
+                                           DeviceWatcher const &,
+                                           DeviceInformation const &info
+                                       ) {
                         if (auto self = weak_self.lock()) {
-                            const auto   id = info.Id();
+                            const auto id = info.Id();
                             std::wstring wid(id.c_str(), id.size());
-                            self->post_task([self, wid = std::move(wid)]() {
+
+                            self->post_task([self, wid = std::move(wid)] {
                                 self->register_audio_sink_on_worker(wid);
                             });
                         }
                     });
 
-                auto removed_tok = sink_watcher.Removed(
-                    [weak_self](DeviceWatcher const &,
-                                DeviceInformationUpdate const &info) {
+                auto removed_tok =
+                    sink_watcher.Removed([weak_self](
+                                             DeviceWatcher const &,
+                                             DeviceInformationUpdate const &info
+                                         ) {
                         if (auto self = weak_self.lock()) {
-                            const auto   id = info.Id();
+                            const auto id = info.Id();
                             std::wstring wid(id.c_str(), id.size());
-                            self->post_task([self, wid = std::move(wid)]() {
+
+                            self->post_task([self, wid = std::move(wid)] {
                                 self->unregister_audio_sink_on_worker(wid);
                             });
                         }
@@ -321,28 +377,31 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
 
     void register_audio_sink_on_worker(const std::wstring &id) noexcept {
         try {
-            using namespace winrt::Windows::Media::Audio;
+            using namespace Windows::Media::Audio;
 
             {
                 std::lock_guard lock(m_data_mutex);
+
                 if (m_audio_sinks.contains(id)) {
                     return;
                 }
             }
 
-            auto conn =
-                AudioPlaybackConnection::TryCreateFromId(winrt::hstring(id));
+            auto conn = AudioPlaybackConnection::TryCreateFromId(hstring(id));
+
             if (!conn) {
                 return;
             }
 
             std::weak_ptr<Impl> weak_self = weak_from_this();
-            auto                token     = conn.StateChanged(
-                [weak_self,
-                 id](AudioPlaybackConnection const &sender,
-                     winrt::Windows::Foundation::IInspectable const &) {
+            auto token =
+                conn.StateChanged([weak_self, id](
+                                      AudioPlaybackConnection const &sender,
+                                      Windows::Foundation::IInspectable const &
+                                  ) {
                     if (auto self = weak_self.lock()) {
                         const std::wstring sink_key = L"sink:" + id;
+
                         if (sender.State() ==
                             AudioPlaybackConnectionState::Opened) {
                             self->on_device_added(sink_key);
@@ -360,26 +419,36 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
 
             {
                 std::lock_guard lock(m_data_mutex);
+
                 m_audio_sinks.emplace(
-                    id, AudioSinkEntry{.conn = conn, .state_token = token});
+                    id,
+                    AudioSinkEntry{.conn = conn, .state_token = token}
+                );
+
                 if (is_opened) {
                     m_connected_ids.insert(L"sink:" + id);
                 }
+
                 update_state_locked();
             }
+
         } catch (...) {
         }
     }
 
     void unregister_audio_sink_on_worker(const std::wstring &id) noexcept {
         AudioSinkEntry entry{};
+
         {
             std::lock_guard lock(m_data_mutex);
-            auto            it = m_audio_sinks.find(id);
+            auto it = m_audio_sinks.find(id);
+
             if (it != m_audio_sinks.end()) {
                 entry = std::move(it->second);
+
                 m_audio_sinks.erase(it);
             }
+
             m_connected_ids.erase(L"sink:" + id);
             update_state_locked();
         }
@@ -394,14 +463,17 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
     }
 
     void open_closed_sinks_on_worker() noexcept {
-        std::vector<winrt::Windows::Media::Audio::AudioPlaybackConnection>
-            conns;
+        std::vector<AudioPlaybackConnection> conns;
+
         {
             std::lock_guard lock(m_data_mutex);
+
             if (!m_radio_on) {
                 return;
             }
+
             conns.reserve(m_audio_sinks.size());
+
             for (const auto &[_, entry] : m_audio_sinks) {
                 if (entry.conn) {
                     conns.push_back(entry.conn);
@@ -411,8 +483,7 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
 
         for (const auto &conn : conns) {
             try {
-                if (conn.State() != winrt::Windows::Media::Audio::
-                                        AudioPlaybackConnectionState::Opened) {
+                if (conn.State() != AudioPlaybackConnectionState::Opened) {
                     conn.OpenAsync().get();
                 }
             } catch (...) {
@@ -421,53 +492,50 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
     }
 
     void cleanup_winrt() noexcept {
-        using namespace winrt::Windows::Devices::Radios;
-        using namespace winrt::Windows::Devices::Enumeration;
+        using namespace Windows::Devices::Radios;
+        using namespace Windows::Devices::Enumeration;
 
-        Radio              radio{nullptr};
-        winrt::event_token radio_tok{};
+        Radio radio{nullptr};
+        event_token radio_tok{};
 
-        DeviceWatcher      classic_watcher{nullptr};
-        winrt::event_token classic_added{};
-        winrt::event_token classic_updated{};
-        winrt::event_token classic_removed{};
+        DeviceWatcher classic_watcher{nullptr};
+        event_token classic_added{};
+        event_token classic_updated{};
+        event_token classic_removed{};
 
-        DeviceWatcher      ble_watcher{nullptr};
-        winrt::event_token ble_added{};
-        winrt::event_token ble_updated{};
-        winrt::event_token ble_removed{};
+        DeviceWatcher ble_watcher{nullptr};
+        event_token ble_added{};
+        event_token ble_updated{};
+        event_token ble_removed{};
 
-        DeviceWatcher      sink_watcher{nullptr};
-        winrt::event_token sink_added{};
-        winrt::event_token sink_removed{};
+        DeviceWatcher sink_watcher{nullptr};
+        event_token sink_added{};
+        event_token sink_removed{};
 
         std::unordered_map<std::wstring, AudioSinkEntry> sinks;
 
         {
             std::lock_guard lock(m_data_mutex);
+
             radio     = std::exchange(m_radio, nullptr);
-            radio_tok = std::exchange(m_radio_token, winrt::event_token{});
+            radio_tok = std::exchange(m_radio_token, event_token{});
 
             classic_watcher = std::exchange(m_classic_watcher, nullptr);
-            classic_added =
-                std::exchange(m_classic_added_token, winrt::event_token{});
+            classic_added = std::exchange(m_classic_added_token, event_token{});
             classic_updated =
-                std::exchange(m_classic_updated_token, winrt::event_token{});
+                std::exchange(m_classic_updated_token, event_token{});
             classic_removed =
-                std::exchange(m_classic_removed_token, winrt::event_token{});
+                std::exchange(m_classic_removed_token, event_token{});
 
             ble_watcher = std::exchange(m_ble_watcher, nullptr);
-            ble_added = std::exchange(m_ble_added_token, winrt::event_token{});
-            ble_updated =
-                std::exchange(m_ble_updated_token, winrt::event_token{});
-            ble_removed =
-                std::exchange(m_ble_removed_token, winrt::event_token{});
+            ble_added   = std::exchange(m_ble_added_token, event_token{});
+            ble_updated = std::exchange(m_ble_updated_token, event_token{});
+            ble_removed = std::exchange(m_ble_removed_token, event_token{});
 
             sink_watcher = std::exchange(m_audio_sink_watcher, nullptr);
-            sink_added =
-                std::exchange(m_audio_sink_added_token, winrt::event_token{});
+            sink_added = std::exchange(m_audio_sink_added_token, event_token{});
             sink_removed =
-                std::exchange(m_audio_sink_removed_token, winrt::event_token{});
+                std::exchange(m_audio_sink_removed_token, event_token{});
 
             sinks = std::move(m_audio_sinks);
         }
@@ -489,19 +557,24 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
         } catch (...) {
         }
 
-        auto stop_watcher = [](DeviceWatcher &w, winrt::event_token added,
-                               winrt::event_token updated,
-                               winrt::event_token removed) {
+        auto stop_watcher = [](DeviceWatcher &w,
+                               event_token added,
+                               event_token updated,
+                               event_token removed) {
             if (!w) {
                 return;
             }
             try {
                 w.Added(added);
+
                 if (updated.value != 0) {
                     w.Updated(updated);
                 }
+
                 w.Removed(removed);
+
                 const auto status = w.Status();
+
                 if (status == DeviceWatcherStatus::Started ||
                     status == DeviceWatcherStatus::EnumerationCompleted) {
                     w.Stop();
@@ -510,16 +583,19 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
             }
         };
 
-        stop_watcher(classic_watcher, classic_added, classic_updated,
-                     classic_removed);
+        stop_watcher(
+            classic_watcher,
+            classic_added,
+            classic_updated,
+            classic_removed
+        );
         stop_watcher(ble_watcher, ble_added, ble_updated, ble_removed);
-        stop_watcher(sink_watcher, sink_added, winrt::event_token{},
-                     sink_removed);
+        stop_watcher(sink_watcher, sink_added, event_token {} sink_removed);
     }
 
     void refresh_on_worker() noexcept {
         try {
-            using namespace winrt::Windows::Devices::Radios;
+            using namespace Windows::Devices::Radios;
 
             Radio radio{nullptr};
             {
@@ -528,13 +604,16 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
             }
 
             bool is_on = false;
+
             if (radio) {
                 is_on = (radio.State() == RadioState::On);
             } else {
                 auto radios = Radio::GetRadiosAsync().get();
+
                 for (const auto &r : radios) {
                     if (r.Kind() == RadioKind::Bluetooth) {
                         is_on = (r.State() == RadioState::On);
+
                         break;
                     }
                 }
@@ -542,7 +621,9 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
 
             {
                 std::lock_guard lock(m_data_mutex);
+
                 m_radio_on = is_on;
+
                 update_state_locked();
             }
 
@@ -555,7 +636,7 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
 
     bool set_enabled_on_worker(bool enable) noexcept {
         try {
-            using namespace winrt::Windows::Devices::Radios;
+            using namespace Windows::Devices::Radios;
 
             if (Radio::RequestAccessAsync().get() !=
                 RadioAccessStatus::Allowed) {
@@ -573,21 +654,26 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
                 for (const auto &r : radios) {
                     if (r.Kind() == RadioKind::Bluetooth) {
                         std::weak_ptr<Impl> weak_self = weak_from_this();
-                        auto                token     = r.StateChanged(
+                        auto token                    = r.StateChanged(
                             [weak_self](
                                 Radio const &sender,
-                                winrt::Windows::Foundation::IInspectable const
-                                    &) {
+                                Windows::Foundation::IInspectable const &
+                            ) {
                                 if (auto self = weak_self.lock()) {
                                     self->on_radio_state_changed(
-                                        sender.State());
+                                        sender.State()
+                                    );
                                 }
-                            });
+                            }
+                        );
 
                         std::lock_guard lock(m_data_mutex);
-                        m_radio       = r;
+
                         m_radio_token = token;
-                        radio         = r;
+
+                        m_radio = r;
+                        radio   = r;
+
                         break;
                     }
                 }
@@ -599,41 +685,55 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
 
             const auto target = enable ? RadioState::On : RadioState::Off;
             const auto status = radio.SetStateAsync(target).get();
+
             if (status == RadioAccessStatus::Allowed) {
                 std::lock_guard lock(m_data_mutex);
+
                 m_radio_on = (radio.State() == RadioState::On);
+
                 update_state_locked();
+
                 return true;
             }
         } catch (...) {
         }
+
         return false;
     }
 
     void on_radio_state_changed(
-        winrt::Windows::Devices::Radios::RadioState state) noexcept {
+        Windows::Devices::Radios::RadioState state
+    ) noexcept {
         std::lock_guard lock(m_data_mutex);
-        m_radio_on = (state == winrt::Windows::Devices::Radios::RadioState::On);
+
+        m_radio_on = (state == Windows::Devices::Radios::RadioState::On);
+
         if (!m_radio_on) {
             m_connected_ids.clear();
         }
+
         update_state_locked();
     }
 
     void on_device_added(std::wstring id) noexcept {
         std::lock_guard lock(m_data_mutex);
+
         m_connected_ids.insert(std::move(id));
+
         update_state_locked();
     }
 
     void on_device_removed(const std::wstring &id) noexcept {
         std::lock_guard lock(m_data_mutex);
+
         m_connected_ids.erase(id);
+
         update_state_locked();
     }
 
     void update_state_locked() noexcept {
         BluetoothDriverState next_state = BluetoothDriverState::kDisabled;
+
         if (!m_radio_on) {
             next_state = BluetoothDriverState::kDisabled;
         } else if (!m_connected_ids.empty()) {
@@ -654,7 +754,8 @@ struct BluetoothDriver::Impl : std::enable_shared_from_this<Impl> {
     }
 };
 
-BluetoothDriver::BluetoothDriver() : m_impl(std::make_shared<Impl>()) {
+BluetoothDriver::BluetoothDriver()
+    : m_impl(std::make_shared<Impl>()) {
     m_impl->start();
 }
 

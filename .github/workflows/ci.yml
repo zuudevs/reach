@@ -15,9 +15,12 @@ jobs:
         os:
           - "windows-latest"
         preset:
-          - "native-debug"
-          - "native-release"
-          - "native-release-with-debug-info"
+          - "reach-debug-x86"
+          - "reach-relwithdebinfo-x86"
+          - "reach-release-x86"
+          - "reach-debug-x64"
+          - "reach-relwithdebinfo-x64"
+          - "reach-release-x64"
 
     runs-on: ${{ matrix.os }}
 

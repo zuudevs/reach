@@ -5,7 +5,7 @@ namespace app::util {
 
 bool AtlasTexture::load_atlas(SDL_Renderer *renderer, const char *filepath) {
     SDL_Texture *tex = IMG_LoadTexture(renderer, filepath);
-    if (!tex) {
+    if (tex == nullptr) {
         SDL_Log("Gagal load atlas %s: %s", filepath, SDL_GetError());
         return false;
     }
@@ -18,7 +18,8 @@ bool AtlasTexture::load_atlas(SDL_Renderer *renderer, const char *filepath) {
 Sprite AtlasTexture::get(variable::AssetId asset_id) const noexcept {
     return Sprite{
         .texture = m_atlas_texture.get(),
-        .src     = variable::kAtlasRects[static_cast<std::size_t>(asset_id)]};
+        .src     = variable::kAtlasRects[static_cast<std::size_t>(asset_id)],
+    };
 }
 
 } // namespace app::util

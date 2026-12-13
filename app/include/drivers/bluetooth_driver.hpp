@@ -14,18 +14,18 @@ enum class BluetoothDriverState : std::uint8_t {
 };
 
 class BluetoothDriver {
-  public:
+public:
     using StateCallback = std::function<void(BluetoothDriverState)>;
 
     ~BluetoothDriver();
 
-    BluetoothDriver(const BluetoothDriver &)                         = delete;
-    BluetoothDriver &operator=(const BluetoothDriver &)              = delete;
-    BluetoothDriver(BluetoothDriver &&)                              = delete;
-    BluetoothDriver                   &operator=(BluetoothDriver &&) = delete;
+    BluetoothDriver(const BluetoothDriver &)            = delete;
+    BluetoothDriver &operator=(const BluetoothDriver &) = delete;
+    BluetoothDriver(BluetoothDriver &&)                 = delete;
+    BluetoothDriver &operator=(BluetoothDriver &&)      = delete;
 
     [[nodiscard]] BluetoothDriverState get_state() const noexcept;
-    [[nodiscard]] static BluetoothDriver &GetInstance() noexcept {
+    [[nodiscard]] static BluetoothDriver &get_instance() noexcept {
         static BluetoothDriver bt_driver;
         return bt_driver;
     }
@@ -35,7 +35,7 @@ class BluetoothDriver {
     bool try_enable() noexcept;
     bool try_disable() noexcept;
 
-  private:
+private:
     struct Impl;
     std::shared_ptr<Impl> m_impl;
 

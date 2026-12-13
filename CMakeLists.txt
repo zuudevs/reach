@@ -10,10 +10,14 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(SDL3_ttf CONFIG REQUIRED)
 find_package(SDL3_image CONFIG REQUIRED)
+find_package(GTest CONFIG REQUIRED)
+enable_testing()
 
 file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/.temp" TEMP_DIR)
 
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleClangFormat.cmake")
+include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleClangTidy.cmake")
+include("${CMAKE_SOURCE_DIR}/cmake/modules/Options.cmake")
 
 add_subdirectory("${CMAKE_SOURCE_DIR}/app")
 

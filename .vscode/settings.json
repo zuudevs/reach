@@ -4,6 +4,8 @@
 		"*.cpp": "cpp",
 		"*.h": "cpp",
 		"*.py": "python",
-		"*.py.in": "python"
+		"*.py.in": "python",
+		".clang-format": "yaml",
+		".clang-tidy": "yaml"
 	}
 }
