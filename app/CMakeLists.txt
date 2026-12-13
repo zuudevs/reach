@@ -72,6 +72,12 @@ endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 	if(CMAKE_CXX_COMPILER_TARGET MATCHES "^i686")
+		# Clang does not advertise standard coroutine support for 32-bit
+		# Microsoft targets because its implementation is incomplete. C++/WinRT
+		# includes the standard coroutine types unconditionally, while Reach does
+		# not use coroutine syntax, so expose the MSVC STL types it requires.
+		target_compile_definitions(reach PRIVATE __cpp_lib_coroutine=201902L)
+
 		set(_arch_release_flags -msse2 -mfpmath=sse)
 	else()
 		set(_arch_release_flags -march=x86-64-v3)
