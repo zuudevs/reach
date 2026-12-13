@@ -1,5 +1,8 @@
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
+#include <drivers/bluetooth_driver.hpp>
+#include <drivers/recorder_driver.hpp>
+#include <drivers/speaker_driver.hpp>
 #include <memory>
 #include <print>
 #include <ui/bluetooth_button.hpp>
@@ -32,12 +35,11 @@ int main() {
         return 1;
     }
 
-    constexpr float total_h =
-        static_cast<float>(WINDOW_BAR_HEIGHT + APP_HEIGHT);
-    constexpr float win_w = static_cast<float>(WINDOW_WIDTH);
+    float current_w = static_cast<float>(WINDOW_WIDTH);
+    float current_h = static_cast<float>(WINDOW_BAR_HEIGHT + APP_HEIGHT);
 
     if (!SDL_CreateWindowAndRenderer(
-            APP_NAME, WINDOW_WIDTH, static_cast<int>(total_h),
+            APP_NAME, WINDOW_WIDTH, static_cast<int>(current_h),
             SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIGH_PIXEL_DENSITY, &window,
             &renderer)) {
         std::println(stderr, "Error: {}", SDL_GetError());
@@ -47,7 +49,7 @@ int main() {
     }
 
     SDL_SetRenderLogicalPresentation(renderer, WINDOW_WIDTH,
-                                     static_cast<int>(total_h),
+                                     static_cast<int>(current_h),
                                      SDL_LOGICAL_PRESENTATION_STRETCH);
 
     auto &font_pool = util::FontPool::GetInstance();
@@ -71,15 +73,19 @@ int main() {
         return 1;
     }
 
-    auto &bt_driver      = driver::BluetoothDriver::GetInstance();
-    auto &speaker_driver = driver::SpeakerDriver::GetInstance();
+    auto &bt_driver       = driver::BluetoothDriver::GetInstance();
+    auto &speaker_driver  = driver::SpeakerDriver::GetInstance();
+    auto &recorder_driver = driver::RecorderDriver::GetInstance();
 
     bt_driver.set_on_state_changed(
-        [&speaker_driver](driver::BluetoothDriverState) {
+        [&speaker_driver, &recorder_driver](driver::BluetoothDriverState st) {
             speaker_driver.refresh_state();
+            if (st != driver::BluetoothDriverState::kConnected) {
+                recorder_driver.try_stop_recording();
+            }
         });
 
-    auto  root = std::make_unique<widget::Container>(widget::Container::Config{
+    auto root = std::make_unique<widget::Container>(widget::Container::Config{
         .direction   = widget::Container::Direction::kColumn,
         .main_align  = widget::Container::MainAlign::kStart,
         .cross_align = widget::Container::CrossAlign::kStretch,
@@ -87,7 +93,7 @@ int main() {
         .padding     = {},
     });
 
-    auto &window_bar = root->emplace<ui::WindowBar>(win_w);
+    auto &window_bar = root->emplace<ui::WindowBar>(current_w);
     window_bar.attach_hit_test(window);
 
     auto &body = root->emplace<widget::Container>(widget::Container::Config{
@@ -101,32 +107,30 @@ int main() {
         .main_align  = widget::Container::MainAlign::kSpaceBetween,
         .cross_align = widget::Container::CrossAlign::kCenter});
 
-    {
-        auto &lgroup =
-            row1.emplace<widget::Container>(widget::Container::Config{
-                .direction   = widget::Container::Direction::kRow,
-                .main_align  = widget::Container::MainAlign::kStart,
-                .cross_align = widget::Container::CrossAlign::kStart,
-                .gap         = 8.0f});
-
-        lgroup.emplace<ui::BluetoothBtn>();
-        lgroup.emplace<ui::RecordBtn>();
-
-        auto &rgroup =
-            row1.emplace<widget::Container>(widget::Container::Config{
-                .direction   = widget::Container::Direction::kRow,
-                .main_align  = widget::Container::MainAlign::kEnd,
-                .cross_align = widget::Container::CrossAlign::kCenter});
-
-        rgroup.emplace<widget::Label>(
-            font_pool.get(variable::FontId::kNotoSansRegular, 24.0f),
-            "00:00:00", "#d9d9d9");
-    }
-
-    auto &row2 = root->emplace<widget::Container>(widget::Container::Config{
+    auto &lgroup = row1.emplace<widget::Container>(widget::Container::Config{
         .direction   = widget::Container::Direction::kRow,
         .main_align  = widget::Container::MainAlign::kStart,
         .cross_align = widget::Container::CrossAlign::kStart,
+        .gap         = 8.0f});
+
+    lgroup.emplace<ui::BluetoothBtn>();
+    auto &rec_btn = lgroup.emplace<ui::RecordBtn>();
+
+    auto &rgroup = row1.emplace<widget::Container>(widget::Container::Config{
+        .direction   = widget::Container::Direction::kRow,
+        .main_align  = widget::Container::MainAlign::kEnd,
+        .cross_align = widget::Container::CrossAlign::kCenter});
+
+    auto &timer_label = rgroup.emplace<widget::Label>(
+        font_pool.get(variable::FontId::kNotoSansRegular, 24.0f), "00:00:00",
+        "#d9d9d9");
+
+    rec_btn.bind_label(timer_label);
+
+    auto &row2 = body.emplace<widget::Container>(widget::Container::Config{
+        .direction   = widget::Container::Direction::kRow,
+        .main_align  = widget::Container::MainAlign::kStart,
+        .cross_align = widget::Container::CrossAlign::kCenter,
         .gap         = 8.0f});
 
     auto &speaker_btn   = row2.emplace<ui::SpeakerBtn>();
@@ -134,7 +138,7 @@ int main() {
         ui::VolumeSlider::Colors{"#d9d9d9", "#404040"});
     speaker_btn.bind_slider(volume_slider);
 
-    root->layout(SDL_FRect{0.0f, 0.0f, win_w, total_h});
+    root->layout(SDL_FRect{0.0f, 0.0f, current_w, current_h});
 
     bool is_running{true};
 
@@ -145,16 +149,17 @@ int main() {
             if (event.type == SDL_EVENT_QUIT) {
                 is_running = false;
             } else if (event.type == SDL_EVENT_WINDOW_RESIZED) {
-                root->layout(SDL_FRect{
-                    0.0f,
-                    0.0f,
-                    static_cast<float>(event.window.data1),
-                    static_cast<float>(event.window.data2),
-                });
+                current_w = static_cast<float>(event.window.data1);
+                current_h = static_cast<float>(event.window.data2);
+                root->layout(SDL_FRect{0.0f, 0.0f, current_w, current_h});
             }
 
             SDL_ConvertEventToRenderCoordinates(renderer, &event);
             root->dispatch(&event);
+        }
+
+        if (rec_btn.sync()) {
+            root->layout(SDL_FRect{0.0f, 0.0f, current_w, current_h});
         }
 
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
@@ -166,6 +171,7 @@ int main() {
         SDL_Delay(16);
     }
 
+    recorder_driver.try_stop_recording();
     bt_driver.set_on_state_changed(nullptr);
     window_bar.detach_hit_test(window);
     root.reset();

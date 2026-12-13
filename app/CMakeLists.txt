@@ -65,23 +65,64 @@ target_compile_definitions(reach
 )
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+	if(CMAKE_CXX_COMPILER_TARGET MATCHES "^i686")
+		set(_arch_release_flags -msse2 -mfpmath=sse)
+	else()
+		set(_arch_release_flags -march=x86-64-v3)
+	endif()
+
 	target_compile_options(reach
 		PRIVATE
 			-Wall
 			-Wextra
+			-Wpedantic
 			-fno-rtti
-			$<$<CONFIG:Debug>:-O0 -g -gcodeview>
-			$<$<CONFIG:RelWithDebInfo>:-O2 -g -gcodeview -flto=thin -DNDEBUG>
-			$<$<CONFIG:Release>:-O3 -flto=thin -DNDEBUG>
+			$<$<CONFIG:Debug>:
+				-O0
+				-g
+				-gcodeview
+			>
+			$<$<CONFIG:RelWithDebInfo>:
+				-O2
+				-g
+				-gcodeview
+				-flto=thin
+				-fno-math-errno
+				-DNDEBUG
+				${_arch_release_flags}
+			>
+			$<$<CONFIG:Release>:
+				-O3
+				-flto=thin
+				-fno-math-errno
+				-fmerge-all-constants
+				-fomit-frame-pointer
+				-DNDEBUG
+				${_arch_release_flags}
+			>
 	)
+
 	if(WIN32)
 		target_link_options(reach
 			PRIVATE
 				-fuse-ld=lld
 				-Wl,/INCREMENTAL:NO
-				$<$<CONFIG:Debug>:-Wl,/DEBUG:GHASH>
-				$<$<CONFIG:RelWithDebInfo>:-Wl,/DEBUG:GHASH,/OPT:REF,/OPT:ICF>
-				$<$<CONFIG:Release>:-Wl,/OPT:REF,/OPT:ICF,/SUBSYSTEM:WINDOWS,/ENTRY:mainCRTStartup>
+				-Wl,/BREPRO
+				$<$<CONFIG:Debug>:
+					-Wl,/DEBUG:GHASH
+				>
+				$<$<CONFIG:RelWithDebInfo>:
+					-Wl,/DEBUG:GHASH
+					-Wl,/OPT:REF
+					-Wl,/OPT:ICF
+					-Wl,/lldltocache:${CMAKE_BINARY_DIR}/lto.cache
+				>
+				$<$<CONFIG:Release>:
+					-Wl,/OPT:REF
+					-Wl,/OPT:ICF
+					-Wl,/lldltocache:${CMAKE_BINARY_DIR}/lto.cache
+					-Wl,/SUBSYSTEM:WINDOWS,/ENTRY:mainCRTStartup
+				>
 		)
 	endif()
 endif()
