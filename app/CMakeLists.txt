@@ -30,6 +30,7 @@ add_executable(reach
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/drivers/bluetooth_driver.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/drivers/speaker_driver.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/drivers/recorder_driver.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/utils/atlas_texture.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/utils/font_pool.cpp"
 )
