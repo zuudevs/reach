@@ -22,6 +22,17 @@ set_tests_properties(reach_unit_artifact_to_gdrive_tests PROPERTIES
 	TIMEOUT 60
 )
 
+add_test(
+	NAME reach_unit_coverage_tools_tests
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${CMAKE_CURRENT_SOURCE_DIR}/coverage_tools_test.py"
+)
+set_tests_properties(reach_unit_coverage_tools_tests PROPERTIES
+	LABELS "unit"
+	TIMEOUT 60
+)
+
 function(reach_prepare_unit_test_runtime target)
 	add_custom_command(TARGET ${target} POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -45,7 +56,7 @@ target_link_libraries(reach_unit_algo_tests
 		GTest::gtest
 )
 reach_prepare_unit_test_runtime(reach_unit_algo_tests)
-gtest_discover_tests(reach_unit_algo_tests PROPERTIES LABELS unit DISCOVERY_MODE PRE_TEST)
+reach_discover_unit_tests(reach_unit_algo_tests)
 
 add_executable(reach_unit_color_hex_tests color_hex_test.cpp)
 target_include_directories(reach_unit_color_hex_tests
@@ -60,7 +71,7 @@ target_link_libraries(reach_unit_color_hex_tests
 		GTest::gtest
 )
 reach_prepare_unit_test_runtime(reach_unit_color_hex_tests)
-gtest_discover_tests(reach_unit_color_hex_tests PROPERTIES LABELS unit DISCOVERY_MODE PRE_TEST)
+reach_discover_unit_tests(reach_unit_color_hex_tests)
 
 add_executable(reach_unit_enum_operator_tests enum_operator_test.cpp)
 target_include_directories(reach_unit_enum_operator_tests
@@ -75,7 +86,7 @@ target_link_libraries(reach_unit_enum_operator_tests
 		GTest::gtest
 )
 reach_prepare_unit_test_runtime(reach_unit_enum_operator_tests)
-gtest_discover_tests(reach_unit_enum_operator_tests PROPERTIES LABELS unit DISCOVERY_MODE PRE_TEST)
+reach_discover_unit_tests(reach_unit_enum_operator_tests)
 
 add_executable(reach_unit_slider_tests slider_test.cpp)
 target_include_directories(reach_unit_slider_tests
@@ -91,7 +102,7 @@ target_link_libraries(reach_unit_slider_tests
 		SDL3::SDL3
 )
 reach_prepare_unit_test_runtime(reach_unit_slider_tests)
-gtest_discover_tests(reach_unit_slider_tests PROPERTIES LABELS unit DISCOVERY_MODE PRE_TEST)
+reach_discover_unit_tests(reach_unit_slider_tests)
 
 add_executable(reach_unit_container_tests container_test.cpp)
 target_include_directories(reach_unit_container_tests
@@ -107,7 +118,7 @@ target_link_libraries(reach_unit_container_tests
 		SDL3::SDL3
 )
 reach_prepare_unit_test_runtime(reach_unit_container_tests)
-gtest_discover_tests(reach_unit_container_tests PROPERTIES LABELS unit DISCOVERY_MODE PRE_TEST)
+reach_discover_unit_tests(reach_unit_container_tests)
 
 if(ENABLE_SANITIZERS)
 	foreach(reach_unit_target IN ITEMS

@@ -20,6 +20,7 @@ include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleClangFormat.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleClangTidy.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleLint.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleSanitizers.cmake")
+include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleCoverage.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/Options.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/Variables.cmake")
 
@@ -29,6 +30,10 @@ add_subdirectory("${CMAKE_SOURCE_DIR}/tests/unit")
 add_subdirectory("${CMAKE_SOURCE_DIR}/tests/integration")
 
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleTests.cmake")
+
+if(ENABLE_COVERAGE)
+	reach_add_coverage_test_report_target()
+endif()
 
 add_dependencies(unit-test-report reach_unit_tests)
 add_dependencies(integration-test-report reach reach_integration_tests)

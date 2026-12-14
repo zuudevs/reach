@@ -35,6 +35,10 @@ add_executable(reach
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/utils/font_pool.cpp"
 )
 
+if(ENABLE_COVERAGE)
+	reach_enable_coverage(reach)
+endif()
+
 if(ENABLE_SANITIZERS)
 	reach_enable_sanitizers(reach)
 endif()

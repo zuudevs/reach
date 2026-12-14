@@ -65,6 +65,12 @@ jobs:
       - name: Validate test contract
         run: python lint/validate_test_contract.py --contract specs/v1/contracts/test-foundation.json
 
+      - name: Validate coverage schema
+        run: python lint/validate_artifacts.py --schema specs/v1/coverage.schema.json
+
+      - name: Validate coverage contract
+        run: python lint/validate_coverage_contract.py --contract specs/v1/contracts/coverage-foundation.json
+
       - name: Check report output policy
         run: python lint/check_artifacts.py --root .
 
@@ -207,12 +213,46 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  coverage-test:
+    name: coverage-test (reach-coverage-x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Windows toolchain
+        uses: ./.github/actions/setup-windows
+
+      - name: Configure CMake
+        run: cmake --preset reach-coverage-x64
+
+      - name: Build coverage tests
+        run: cmake --build build/reach-coverage-x64
+
+      - name: Run unit tests and generate coverage report
+        run: cmake --build build/reach-coverage-x64 --target coverage-test-report
+
+      - name: Check report output policy
+        id: artifact_check
+        if: always()
+        run: python lint/check_artifacts.py --root .
+
+      - name: Upload coverage report
+        if: always() && steps.artifact_check.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report-reach-coverage-x64
+          path: dist/reach-coverage-x64/coverage
+          if-no-files-found: error
+          retention-days: 14
+
   upload-artifacts-to-gdrive:
     name: upload artifacts to Google Drive
     needs:
       - unit-test
       - integration-test
       - sanitizer-test
+      - coverage-test
     if: ${{ always() && !cancelled() }}
     runs-on: windows-latest
     permissions:

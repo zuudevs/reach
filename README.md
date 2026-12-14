@@ -10,6 +10,13 @@
 
 ---
 
-Reach is a Windows C++23 application. Its CI uploads test and sanitizer reports to a configured Google Drive folder through the **Reach CI Artifact Uploader**.
+Reach is a Windows C++23 application. Its CI uploads test, sanitizer, and LLVM source-coverage reports to a configured Google Drive folder through the **Reach CI Artifact Uploader**.
 
-See the [privacy policy](PRIVACY.md) for information about Google Drive access and uploaded CI reports.
+The x64 coverage report can be reproduced locally with:
+
+```powershell
+cmake --preset reach-coverage-x64
+cmake --build build/reach-coverage-x64 --target coverage-test-report
+```
+
+The measurement contract is `specs/v1/contracts/coverage-foundation.json`. The generated report is written to `dist/reach-coverage-x64/coverage/`. See the [privacy policy](PRIVACY.md) for information about Google Drive access and uploaded CI reports.
