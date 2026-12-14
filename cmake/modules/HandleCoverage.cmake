@@ -27,11 +27,13 @@ function(reach_discover_unit_tests target_name)
 			PROPERTIES
 				LABELS unit
 				ENVIRONMENT "LLVM_PROFILE_FILE=${_coverage_raw_dir}/%p-%m.profraw"
+			DISCOVERY_MODE PRE_TEST
 		)
 	else()
 		gtest_discover_tests("${target_name}"
 			PROPERTIES
 				LABELS unit
+			DISCOVERY_MODE PRE_TEST
 		)
 	endif()
 endfunction()
@@ -44,14 +46,35 @@ function(reach_add_coverage_test_report_target)
 	set(_coverage_profdata
 		"${CMAKE_BINARY_DIR}/coverage/coverage.profdata"
 	)
+	get_filename_component(_coverage_llvm_tools_dir
+		"${CMAKE_CXX_COMPILER}"
+		DIRECTORY
+	)
+	set(_coverage_llvm_cov_command
+		"${_coverage_llvm_tools_dir}/llvm-cov.exe"
+	)
+	set(_coverage_llvm_profdata_command
+		"${_coverage_llvm_tools_dir}/llvm-profdata.exe"
+	)
+	foreach(_coverage_llvm_tool IN ITEMS
+		"${_coverage_llvm_cov_command}"
+		"${_coverage_llvm_profdata_command}"
+	)
+		if(NOT EXISTS "${_coverage_llvm_tool}")
+			message(FATAL_ERROR
+				"Reach source coverage requires the matching LLVM tool: "
+				"${_coverage_llvm_tool}"
+			)
+		endif()
+	endforeach()
 
 	add_custom_target(coverage-test-report
 		COMMAND
 			"${Python3_EXECUTABLE}"
 			"${CMAKE_SOURCE_DIR}/lint/run_coverage_report.py"
 			--ctest-command "${CMAKE_CTEST_COMMAND}"
-			--llvm-cov-command "llvm-cov"
-			--llvm-profdata-command "llvm-profdata"
+			--llvm-cov-command "${_coverage_llvm_cov_command}"
+			--llvm-profdata-command "${_coverage_llvm_profdata_command}"
 			--test-dir "${CMAKE_BINARY_DIR}"
 			--label "unit"
 			--source-dir "${CMAKE_SOURCE_DIR}"

@@ -16,7 +16,9 @@ The x64 coverage report can be reproduced locally with:
 
 ```powershell
 cmake --preset reach-coverage-x64
-cmake --build build/reach-coverage-x64 --target coverage-test-report
+cmake --build --preset reach-coverage-x64 --target coverage-test-report
 ```
+
+Coverage measurement is x64-only in v1: `reach-coverage-x86` is not a preset accepted by the measurement contract.
 
 The measurement contract is `specs/v1/contracts/coverage-foundation.json`. The generated report is written to `dist/reach-coverage-x64/coverage/`. See the [privacy policy](PRIVACY.md) for information about Google Drive access and uploaded CI reports.

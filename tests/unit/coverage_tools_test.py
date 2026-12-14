@@ -17,6 +17,7 @@ COVERAGE_CONTRACT = (
 	REPOSITORY_ROOT / "specs" / "v1" / "contracts" / "coverage-foundation.json"
 )
 
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(LINT_DIR))
 
 import run_coverage_report  # noqa: E402
@@ -102,6 +103,44 @@ class CoverageToolsTest(unittest.TestCase):
         with self.assertRaises(validate_coverage_contract.CoverageContractError):
             validate_coverage_contract.validate_report(contract, report)
 
+    def test_validator_rejects_contract_metadata_mismatch(self) -> None:
+        contract = load_contract()
+        report = run_coverage_report.build_report(
+            contract,
+            sample_files(),
+            "reach-coverage-x64",
+            "x64",
+            "Clang 23.1.3",
+            "a" * 64,
+        )
+
+        report["source_scope"] = ["app/src"]
+        with self.assertRaises(validate_coverage_contract.CoverageContractError):
+            validate_coverage_contract.validate_report(contract, report)
+
+        report["source_scope"] = contract["dataset"]["source_scope"]
+        report["gate"]["minimums"]["line"] = 1.0
+        with self.assertRaises(validate_coverage_contract.CoverageContractError):
+            validate_coverage_contract.validate_report(contract, report)
+
+    def test_validator_enforces_pinned_dataset_checksum(self) -> None:
+        contract = copy.deepcopy(load_contract())
+        contract["dataset"]["checksum_value"] = "b" * 64
+        report = run_coverage_report.build_report(
+            contract,
+            sample_files(),
+            "reach-coverage-x64",
+            "x64",
+            "Clang 23.1.3",
+            "a" * 64,
+        )
+
+        with self.assertRaises(validate_coverage_contract.CoverageContractError):
+            validate_coverage_contract.validate_report(contract, report)
+
+        report["dataset_checksum"] = "b" * 64
+        validate_coverage_contract.validate_report(contract, report)
+
     def test_llvm_export_is_filtered_to_production_scope(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             source_dir = Path(temporary_directory)
@@ -143,6 +182,33 @@ class CoverageToolsTest(unittest.TestCase):
             files[0]["summary"]["region"],
             {"covered": 8, "total": 20, "percent": 40.0},
         )
+
+    def test_llvm_export_rejects_conflicting_duplicate_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            source_dir = Path(temporary_directory)
+            production_dir = source_dir / "app" / "src"
+            production_dir.mkdir(parents=True)
+            production_file = production_dir / "main.cpp"
+            production_file.write_text("int main() { return 0; }\n", encoding="utf-8")
+            conflicting_summary = copy.deepcopy(sample_file_summary())
+            conflicting_summary["lines"]["covered"] = 4
+            payload = json.dumps(
+                {
+                    "data": [
+                        {
+                            "files": [
+                                {"filename": str(production_file), "summary": sample_file_summary()},
+                                {"filename": str(production_file), "summary": conflicting_summary},
+                            ]
+                        }
+                    ],
+                    "type": "llvm.coverage.json.export",
+                    "version": "2.0.1",
+                }
+            )
+
+            with self.assertRaises(run_coverage_report.CoverageRunError):
+                run_coverage_report.parse_llvm_export(payload, source_dir)
 
     def test_dataset_checksum_is_stable_and_path_sensitive(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

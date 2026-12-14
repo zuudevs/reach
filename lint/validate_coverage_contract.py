@@ -60,6 +60,12 @@ def validate_minimums(value: Any, description: str) -> dict[str, float | None]:
 	return minimums
 
 
+def is_sha256_digest(value: str) -> bool:
+	if len(value) != 64:
+		return False
+	return all(character in "0123456789abcdefABCDEF" for character in value)
+
+
 def validate_contract(contract: dict[str, Any]) -> None:
 	for field in ("schema_version", "contract_id", "topic", "measurement_kind"):
 		require_non_empty_string(contract.get(field), f"contract field '{field}'")
@@ -72,6 +78,14 @@ def validate_contract(contract: dict[str, Any]) -> None:
 	require_non_empty_string(dataset.get("name"), "contract dataset name")
 	require_non_empty_string(dataset.get("checksum"), "contract dataset checksum")
 	require_string_list(dataset.get("scope"), "contract dataset scope")
+	require_string_list(dataset.get("source_scope"), "contract dataset source scope")
+	checksum_value = dataset.get("checksum_value")
+	if checksum_value is not None:
+		require_non_empty_string(checksum_value, "contract dataset checksum value")
+		if not is_sha256_digest(checksum_value):
+			raise CoverageContractError(
+				"contract dataset checksum value must be a sha256 hex digest"
+			)
 
 	baseline = require_mapping(contract.get("baseline"), "contract baseline")
 	require_non_empty_string(baseline.get("commit"), "contract baseline commit")
@@ -213,6 +227,36 @@ def validate_report(contract: dict[str, Any], report: dict[str, Any]) -> None:
 	if not compiler_version.startswith(compiler["version_prefix"]):
 		raise CoverageContractError(
 			f"coverage report compiler version does not match the contract: {report_compiler}"
+		)
+
+	expected_source_scope = contract["dataset"]["source_scope"]
+	if report.get("source_scope") != expected_source_scope:
+		raise CoverageContractError(
+			"coverage report source scope does not match the measurement contract"
+		)
+
+	report_checksum = require_non_empty_string(
+		report.get("dataset_checksum"), "coverage report dataset checksum"
+	)
+	if not is_sha256_digest(report_checksum):
+		raise CoverageContractError(
+			"coverage report dataset checksum must be a sha256 hex digest"
+		)
+	expected_checksum = contract["dataset"].get("checksum_value")
+	if expected_checksum is not None and report_checksum != expected_checksum:
+		raise CoverageContractError(
+			"coverage report dataset checksum does not match the measurement contract"
+		)
+
+	expected_minimums = {
+		metric_name: (
+			None if minimum is None else float(minimum)
+		)
+		for metric_name, minimum in contract_gate["minimums"].items()
+	}
+	if gate.get("minimums") != expected_minimums:
+		raise CoverageContractError(
+			"coverage report gate minimums do not match the measurement contract"
 		)
 
 	if gate.get("mode") != contract_gate["mode"]:

@@ -17,6 +17,8 @@ from unittest import mock
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = REPOSITORY_ROOT / "scripts" / "artifact-to-gdrive.py"
 
+sys.dont_write_bytecode = True
+
 
 def load_uploader_module() -> ModuleType:
     spec = importlib.util.spec_from_file_location(

@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -14,8 +15,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
-import validate_artifacts
-import validate_coverage_contract
+sys.dont_write_bytecode = True
+
+import validate_artifacts  # noqa: E402
+import validate_coverage_contract  # noqa: E402
 
 
 class CoverageRunError(RuntimeError):
@@ -23,6 +26,7 @@ class CoverageRunError(RuntimeError):
 
 
 METRIC_NAMES = ("line", "function", "region")
+GATE_NAME = "coverage"
 LLVM_SUMMARY_NAMES = {
 	"line": "lines",
 	"function": "functions",
@@ -34,13 +38,19 @@ def default_repository_root() -> Path:
 	return Path(__file__).resolve().parents[1]
 
 
-def run_command(command: list[str], *, capture_stdout: bool = False) -> subprocess.CompletedProcess[str]:
+def run_command(
+	command: list[str],
+	*,
+	capture_stdout: bool = False,
+	environment: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
 	print(f"Running coverage command: {' '.join(command)}", flush=True)
 	result = subprocess.run(
 		command,
 		check=False,
 		text=True,
 		capture_output=capture_stdout,
+		env=environment,
 	)
 	if result.returncode != 0:
 		details = ""
@@ -50,6 +60,8 @@ def run_command(command: list[str], *, capture_stdout: bool = False) -> subproce
 			f"coverage command failed with exit code {result.returncode}: "
 			f"{' '.join(command)}{details}"
 		)
+	if capture_stdout and result.stderr:
+		print(result.stderr.rstrip(), file=sys.stderr)
 	return result
 
 
@@ -174,13 +186,22 @@ def parse_llvm_export(payload: str, source_dir: Path) -> list[dict[str, Any]]:
 			line_total = metric_from_summary(file_summary, "line")["total"]
 			if line_total == 0:
 				continue
-			files_by_path[relative] = {
+			normalized_file = {
 				"path": relative,
 				"summary": {
 					metric_name: metric_from_summary(file_summary, metric_name)
 					for metric_name in METRIC_NAMES
 				},
 			}
+			existing_file = files_by_path.get(relative)
+			if existing_file is not None:
+				if existing_file != normalized_file:
+					raise CoverageRunError(
+						"llvm-cov export contains conflicting summaries for "
+						f"'{relative}'"
+					)
+				continue
+			files_by_path[relative] = normalized_file
 	return [files_by_path[path] for path in sorted(files_by_path)]
 
 
@@ -217,7 +238,16 @@ def build_report(
 	checksum: str,
 ) -> dict[str, Any]:
 	summary = summarize_files(files)
-	gate = contract["gates"][0]
+	matching_gates = [
+		candidate
+		for candidate in contract["gates"]
+		if candidate.get("name") == GATE_NAME
+	]
+	if len(matching_gates) != 1:
+		raise CoverageRunError(
+			f"measurement contract must define exactly one '{GATE_NAME}' gate"
+		)
+	gate = matching_gates[0]
 	minimums = gate["minimums"]
 	minimum_values = {
 		metric_name: (
@@ -240,7 +270,7 @@ def build_report(
 		"architecture": architecture,
 		"compiler": compiler,
 		"dataset_checksum": checksum,
-		"source_scope": ["app/src", "app/include"],
+		"source_scope": list(contract["dataset"]["source_scope"]),
 		"summary": summary,
 		"files": files,
 		"gate": {
@@ -318,7 +348,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 			str(args.junit),
 			"--no-tests=error",
 		]
-		run_command(ctest_command)
+		ctest_environment = os.environ.copy()
+		ctest_environment["LLVM_PROFILE_FILE"] = str(args.raw_dir / "%p-%m.profraw")
+		run_command(ctest_command, environment=ctest_environment)
 
 		raw_profiles = find_raw_profiles(args.raw_dir)
 		if not raw_profiles:

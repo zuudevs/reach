@@ -3,19 +3,26 @@
   "contract_id": "reach-coverage-foundation-v1",
   "topic": "source-coverage",
   "measurement_kind": "coverage",
-  "objective": "Measure source-based coverage of Reach production code exercised by the registered unit-test suite.",
+  "objective": "Measure line, function, and region coverage across all Reach production code using the registered unit-test suite. Production code not exercised by that suite remains in the denominator at zero coverage.",
   "metric": {
     "name": "line_coverage",
     "unit": "percent"
   },
   "dataset": {
-    "name": "Reach production source and registered C++ unit-test source",
-    "checksum": "sha256 of tracked app/src, app/include, and tests/unit C++ inputs",
+    "name": "Reach production source and registered C++ unit-test coverage inputs",
+    "checksum": "sha256 over each scoped file's repository-relative path and bytes; the follow-up baseline contract pins the established value",
     "scope": [
       "app/src/**/*.cpp",
+      "app/src/**/*.hpp",
+      "app/include/**/*.cpp",
       "app/include/**/*.hpp",
       "tests/unit/**/*.cpp",
+      "tests/unit/**/*.hpp",
       "tests/unit/CMakeLists.txt"
+    ],
+    "source_scope": [
+      "app/src",
+      "app/include"
     ]
   },
   "baseline": {

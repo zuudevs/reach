@@ -11,9 +11,11 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-import collect_test_results
-import validate_artifacts
-import validate_test_contract
+sys.dont_write_bytecode = True
+
+import collect_test_results  # noqa: E402
+import validate_artifacts  # noqa: E402
+import validate_test_contract  # noqa: E402
 
 
 def build_argument_parser() -> argparse.ArgumentParser:
