@@ -46,8 +46,11 @@ class FakeFiles:
         self.created: list[dict[str, Any]] = []
         self.updated: list[str] = []
         self.next_id = 1
+        self.list_error: Exception | None = None
 
     def list(self, **kwargs: Any) -> FakeRequest:
+        if self.list_error is not None:
+            raise self.list_error
         query = str(kwargs.get("q", ""))
         name_match = re.search(r"name = '([^']*)'", query)
         parent_match = re.search(r"'([^']+)' in parents", query)
@@ -137,6 +140,15 @@ class ArtifactToGoogleDriveTest(unittest.TestCase):
             if item["mimeType"] == uploader.FOLDER_MIME_TYPE
         ]
         self.assertEqual(len(folders), 1)
+
+    def test_ensure_folder_can_create_when_lookup_is_not_permitted(self) -> None:
+        drive = FakeDrive()
+        drive.files_api.list_error = RuntimeError("lookup denied")
+
+        folder_id = uploader.ensure_folder(drive, "shared-root", "run-1")
+
+        self.assertTrue(folder_id)
+        self.assertEqual(len(drive.files_api.created), 1)
 
     def test_upload_artifact_tree_preserves_artifact_groups(self) -> None:
         drive = FakeDrive()

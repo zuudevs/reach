@@ -113,6 +113,16 @@ def escape_query_value(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
+def describe_api_error(error: Exception) -> str:
+    """Return a concise, credential-safe description of a Drive API error."""
+
+    status = getattr(error, "status_code", None)
+    reason = getattr(error, "reason", None)
+    if isinstance(status, int) and isinstance(reason, str) and reason:
+        return f"HTTP {status}: {reason.strip()}"
+    return type(error).__name__
+
+
 def list_named_children(
     drive: Any,
     parent_id: str,
@@ -145,7 +155,8 @@ def list_named_children(
         )
     except Exception as error:
         raise ArtifactUploadError(
-            f"Unable to list Google Drive children of '{parent_id}'"
+            f"Unable to list Google Drive children of '{parent_id}': "
+            f"{describe_api_error(error)}"
         ) from error
 
     if not isinstance(response, dict):
@@ -167,12 +178,17 @@ def ensure_folder(drive: Any, parent_id: str, name: str) -> str:
     if not folder_name:
         raise ArtifactUploadError("Google Drive folder names cannot be empty")
 
-    matches = list_named_children(
-        drive,
-        parent_id,
-        folder_name,
-        mime_type=FOLDER_MIME_TYPE,
-    )
+    lookup_error: ArtifactUploadError | None = None
+    try:
+        matches = list_named_children(
+            drive,
+            parent_id,
+            folder_name,
+            mime_type=FOLDER_MIME_TYPE,
+        )
+    except ArtifactUploadError as error:
+        lookup_error = error
+        matches = []
     if matches:
         folder_id = matches[0].get("id")
         if isinstance(folder_id, str) and folder_id:
@@ -194,8 +210,11 @@ def ensure_folder(drive: Any, parent_id: str, name: str) -> str:
             .execute()
         )
     except Exception as error:
+        details = describe_api_error(error)
+        if lookup_error is not None:
+            details += f"; folder lookup also failed: {lookup_error}"
         raise ArtifactUploadError(
-            f"Unable to create Google Drive folder '{folder_name}'"
+            f"Unable to create Google Drive folder '{folder_name}': {details}"
         ) from error
 
     if not isinstance(folder, dict):
