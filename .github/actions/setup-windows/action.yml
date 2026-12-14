@@ -1,0 +1,69 @@
+name: Set up Reach Windows toolchain
+description: Install the pinned Windows build, test, and lint toolchain.
+
+inputs:
+  cmake-version:
+    description: CMake version to install.
+    required: false
+    default: "4.4.4"
+  clang-version:
+    description: LLVM/Clang package version to install.
+    required: false
+    default: "23.1.3"
+  vcpkg-version:
+    description: vcpkg release tag to install.
+    required: false
+    default: "2026.10.16"
+
+runs:
+  using: composite
+  steps:
+    - name: Setup CMake
+      uses: jwlawson/actions-setup-cmake@v2
+      with:
+        cmake-version: ${{ inputs.cmake-version }}
+
+    - name: Install Ninja
+      shell: pwsh
+      run: |
+        $zipPath = Join-Path "${{ runner.temp }}" "ninja.zip"
+        $destPath = Join-Path "${{ github.workspace }}" "ninja"
+        curl.exe -Lf -o $zipPath "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip"
+        New-Item -ItemType Directory -Force -Path $destPath | Out-Null
+        Expand-Archive -LiteralPath $zipPath -DestinationPath $destPath -Force
+        Remove-Item -Force $zipPath
+        Add-Content -Path $env:GITHUB_PATH -Value $destPath
+
+    - name: Setup Clang
+      shell: pwsh
+      run: |
+        choco install llvm --version=${{ inputs.clang-version }} --yes --no-progress --force
+        clang++ --version
+
+    - name: Setup vcpkg
+      shell: pwsh
+      run: |
+        $zipPath = Join-Path "${{ runner.temp }}" "vcpkg.zip"
+        $extractTemp = Join-Path "${{ runner.temp }}" "vcpkg-src"
+        $vcpkgRoot = Join-Path "${{ github.workspace }}" "vcpkg"
+        curl.exe -Lf -o $zipPath "https://github.com/microsoft/vcpkg/archive/refs/tags/${{ inputs.vcpkg-version }}.zip"
+        New-Item -ItemType Directory -Force -Path $extractTemp | Out-Null
+        Expand-Archive -LiteralPath $zipPath -DestinationPath $extractTemp -Force
+        Remove-Item -Force $zipPath
+        New-Item -ItemType Directory -Force -Path $vcpkgRoot | Out-Null
+        $innerDir = Get-ChildItem -Path $extractTemp -Directory | Select-Object -First 1
+        Copy-Item -Path (Join-Path $innerDir.FullName "*") -Destination $vcpkgRoot -Recurse -Force
+        Remove-Item -Recurse -Force $extractTemp
+        & (Join-Path $vcpkgRoot "bootstrap-vcpkg.bat")
+        Add-Content -Path $env:GITHUB_ENV -Value "VCPKG_ROOT=$vcpkgRoot"
+
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install Python dependencies
+      shell: bash
+      run: |
+        python -m pip install pip --upgrade
+        pip install -r requirements.txt
