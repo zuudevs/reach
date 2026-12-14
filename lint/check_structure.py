@@ -30,6 +30,7 @@ REQUIRED_FILES = (
 	"specs/v1/contracts/test-foundation.json",
 	"lint/run_test_report.py",
 	"lint/validate_test_contract.py",
+	"scripts/artifact-to-gdrive.py",
 	"tests/unit/CMakeLists.txt",
 	"tests/integration/CMakeLists.txt",
 )

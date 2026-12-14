@@ -59,6 +59,7 @@ class LintScriptTest(unittest.TestCase):
                 "specs/v1/contracts/test-foundation.json": "{}\n",
                 "lint/run_test_report.py": "# runner\n",
                 "lint/validate_test_contract.py": "# validator\n",
+                "scripts/artifact-to-gdrive.py": "# uploader\n",
                 "tests/unit/CMakeLists.txt": "# unit tests\n",
                 "tests/integration/CMakeLists.txt": "# integration tests\n",
             }

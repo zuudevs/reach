@@ -207,6 +207,63 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  upload-artifacts-to-gdrive:
+    name: upload artifacts to Google Drive
+    needs:
+      - unit-test
+      - integration-test
+      - sanitizer-test
+    if: ${{ always() && !cancelled() }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        shell: bash
+        run: pip install -r requirements.txt
+
+      - name: Check Google Drive configuration
+        id: gdrive_config
+        shell: pwsh
+        env:
+          GDRIVE_SERVICE_CREDENTIALS: ${{ secrets.GDRIVE_SERVICE_CREDENTIALS }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:GDRIVE_SERVICE_CREDENTIALS) -or [string]::IsNullOrWhiteSpace($env:GDRIVE_FOLDER_ID)) {
+            Write-Warning "Google Drive secrets are not configured; skipping artifact upload."
+            "configured=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            exit 0
+          }
+          "configured=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Download GitHub artifacts
+        if: steps.gdrive_config.outputs.configured == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/reach-artifacts
+          merge-multiple: false
+
+      - name: Upload artifacts to Google Drive
+        if: steps.gdrive_config.outputs.configured == 'true'
+        shell: pwsh
+        env:
+          GDRIVE_SERVICE_CREDENTIALS: ${{ secrets.GDRIVE_SERVICE_CREDENTIALS }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP "reach-artifacts"
+          $shortSha = "${{ github.sha }}".Substring(0, 7)
+          $runFolder = "run-${{ github.run_number }}-attempt-${{ github.run_attempt }}-$shortSha"
+          python scripts/artifact-to-gdrive.py --source "$source" --run-folder "$runFolder"
+
   build:
     name: build (${{ matrix.preset }})
     runs-on: windows-latest

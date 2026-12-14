@@ -11,6 +11,17 @@ set_tests_properties(reach_unit_lint_script_tests PROPERTIES
 	TIMEOUT 60
 )
 
+add_test(
+	NAME reach_unit_artifact_to_gdrive_tests
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${CMAKE_CURRENT_SOURCE_DIR}/artifact_to_gdrive_test.py"
+)
+set_tests_properties(reach_unit_artifact_to_gdrive_tests PROPERTIES
+	LABELS "unit"
+	TIMEOUT 60
+)
+
 function(reach_prepare_unit_test_runtime target)
 	add_custom_command(TARGET ${target} POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
