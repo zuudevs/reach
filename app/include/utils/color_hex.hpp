@@ -25,12 +25,12 @@ namespace {
         unsigned char r{}, g{}, b{}, a{255};
     };
 
-    if (val.size() < 6 || val.size() > 7) {
+    const bool has_prefix = !val.empty() && val.front() == '#';
+    if (val.size() != (has_prefix ? 7U : 6U)) {
         return _{};
     }
 
-    const auto *const begin = val[0] == '#' ? val.data() + 1 : val.data();
-    const auto *const end   = val.data() + val.size();
+    const auto *const begin = has_prefix ? val.data() + 1 : val.data();
 
     return _{
         .r = static_cast<unsigned char>(
@@ -51,17 +51,17 @@ namespace {
         unsigned char r{}, g{}, b{}, a{255};
     };
 
-    if (val.size() < 6 || val.size() > 9) {
-        return _{};
-    }
-
-    if (val.size() <= 7) {
+    const bool has_prefix = !val.empty() && val.front() == '#';
+    if (val.size() <= (has_prefix ? 7U : 6U)) {
         auto [r, g, b, a] = rgb(val);
         return _{r, g, b, a};
     }
 
-    const auto *const begin = val[0] == '#' ? val.data() + 1 : val.data();
-    const auto *const end   = val.data() + val.size();
+    if (val.size() != (has_prefix ? 9U : 8U)) {
+        return _{};
+    }
+
+    const auto *const begin = has_prefix ? val.data() + 1 : val.data();
 
     return _{
         .r = static_cast<unsigned char>(
@@ -74,7 +74,7 @@ namespace {
             parse_hex(begin[4]) << 4 | parse_hex(begin[5])
         ),
         .a = static_cast<unsigned char>(
-            parse_hex(begin[7]) << 4 | parse_hex(begin[8])
+            parse_hex(begin[6]) << 4 | parse_hex(begin[7])
         ),
     };
 }

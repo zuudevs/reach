@@ -1,9 +1,11 @@
 find_program(CLANG_FORMAT_EXE NAMES clang-format)
 
 if(CLANG_FORMAT_EXE)
-    file(GLOB_RECURSE FORMAT_FILES
+    file(GLOB_RECURSE FORMAT_FILES CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/app/*.hpp"
         "${CMAKE_SOURCE_DIR}/app/*.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/*.hpp"
+        "${CMAKE_SOURCE_DIR}/tests/*.cpp"
     )
 
     if(FORMAT_FILES)

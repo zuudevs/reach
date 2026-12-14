@@ -98,6 +98,15 @@
 			}
 		},
 		{
+			"name": "reach-sanitize-x64",
+			"displayName": "Reach Sanitizer (x64)",
+			"inherits": "windows-x64",
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "RelWithDebInfo",
+				"ENABLE_SANITIZERS": "ON"
+			}
+		},
+		{
 			"name": "reach-relwithdebinfo-x64",
 			"displayName": "Reach RelWithDebInfo (x64)",
 			"inherits": "windows-x64",
@@ -144,6 +153,11 @@
 			"name": "reach-coverage-x64",
 			"configurePreset": "reach-coverage-x64",
 			"displayName": "Reach Coverage (x64)"
+		},
+		{
+			"name": "reach-sanitize-x64",
+			"configurePreset": "reach-sanitize-x64",
+			"displayName": "Reach Sanitizer (x64)"
 		},
 		{
 			"name": "reach-relwithdebinfo-x64",

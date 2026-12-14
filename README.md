@@ -9,4 +9,7 @@
 
 
 ---
-lorem ipsum
+
+Reach is a Windows C++23 application. Its CI uploads test and sanitizer reports to a configured Google Drive folder through the **Reach CI Artifact Uploader**.
+
+See the [privacy policy](PRIVACY.md) for information about Google Drive access and uploaded CI reports.

@@ -1,0 +1,62 @@
+set(_reach_lint_dir "${CMAKE_SOURCE_DIR}/lint")
+set(_reach_test_schema "${CMAKE_SOURCE_DIR}/specs/v1/test.schema.json")
+set(_reach_test_contract "${CMAKE_SOURCE_DIR}/specs/v1/contracts/test-foundation.json")
+
+add_custom_target(lint-version
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/check_version.py"
+		--root "${CMAKE_SOURCE_DIR}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Checking CMake and vcpkg versions"
+	VERBATIM
+)
+
+add_custom_target(lint-structure
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/check_structure.py"
+		--root "${CMAKE_SOURCE_DIR}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Checking repository ownership boundaries"
+	VERBATIM
+)
+
+add_custom_target(lint-schema
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/validate_artifacts.py"
+		--schema "${_reach_test_schema}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Validating the test result schema"
+	VERBATIM
+)
+
+add_custom_target(lint-contract
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/validate_test_contract.py"
+		--contract "${_reach_test_contract}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Validating the test measurement contract"
+	VERBATIM
+)
+
+add_custom_target(lint-artifacts
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/check_artifacts.py"
+		--root "${CMAKE_SOURCE_DIR}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Checking report output directories for binaries"
+	VERBATIM
+)
+
+add_custom_target(lint
+	DEPENDS
+		lint-version
+		lint-structure
+		lint-schema
+		lint-contract
+		lint-artifacts
+)

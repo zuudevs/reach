@@ -11,20 +11,42 @@ find_package(SDL3 CONFIG REQUIRED)
 find_package(SDL3_ttf CONFIG REQUIRED)
 find_package(SDL3_image CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
+find_package(Git REQUIRED)
 enable_testing()
 
 file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/.temp" TEMP_DIR)
 
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleClangFormat.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleClangTidy.cmake")
+include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleLint.cmake")
+include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleSanitizers.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/Options.cmake")
+include("${CMAKE_SOURCE_DIR}/cmake/modules/Variables.cmake")
 
 add_subdirectory("${CMAKE_SOURCE_DIR}/app")
 
+add_subdirectory("${CMAKE_SOURCE_DIR}/tests/unit")
+add_subdirectory("${CMAKE_SOURCE_DIR}/tests/integration")
+
+include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleTests.cmake")
+
+add_dependencies(unit-test-report reach_unit_tests)
+add_dependencies(integration-test-report reach reach_integration_tests)
+if(ENABLE_SANITIZERS)
+	add_dependencies(
+		sanitizer-test-report
+		reach
+		reach_unit_tests
+		reach_integration_tests
+	)
+endif()
+add_dependencies(test-report reach reach_unit_tests reach_integration_tests)
+
 message("")
-message("Project Name     : ${CMAKE_PROJECT_NAME}")
-message("Build Type       : ${CMAKE_BUILD_TYPE}")
-message("Build Tool       : ${CMAKE_GENERATOR}")
-message("C++ Compiler     : ${CMAKE_CXX_COMPILER}")
-message("System Processor : ${CMAKE_SYSTEM_PROCESSOR}")
+message(STATUS "Project Name     : ${CMAKE_PROJECT_NAME}")
+message(STATUS "Build Type       : ${CMAKE_BUILD_TYPE}")
+message(STATUS "Build Tool       : ${CMAKE_GENERATOR}")
+message(STATUS "C++ Compiler     : ${CMAKE_CXX_COMPILER}")
+message(STATUS "System Processor : ${CMAKE_SYSTEM_PROCESSOR}")
+message(STATUS "Git commit hash  : ${GIT_COMMIT_HASH}")
 message("")

@@ -35,6 +35,10 @@ add_executable(reach
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/utils/font_pool.cpp"
 )
 
+if(ENABLE_SANITIZERS)
+	reach_enable_sanitizers(reach)
+endif()
+
 target_include_directories(reach
 	PRIVATE
 		"${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -197,20 +201,17 @@ endif()
 
 include(GNUInstallDirs)
 
-if(${ENABLE_COVERAGE} EQUAL FALSE)
+if(NOT ENABLE_COVERAGE)
 	install(
 		TARGETS reach
 		RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 	)
 
-	if(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
-		set(_vcpkg_bin_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}$<IF:$<CONFIG:Debug>,/debug,>/bin")
-		install(
-			DIRECTORY "${_vcpkg_bin_dir}/"
-			DESTINATION "${CMAKE_INSTALL_BINDIR}"
-			FILES_MATCHING PATTERN "*.dll"
-		)
-	endif()
+	install(
+		DIRECTORY "$<TARGET_FILE_DIR:reach>/"
+		DESTINATION "${CMAKE_INSTALL_BINDIR}"
+		FILES_MATCHING PATTERN "*.dll"
+	)
 
 	install(
 		DIRECTORY "${FONTS_DIR}/"
