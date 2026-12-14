@@ -285,7 +285,8 @@ def upload_or_update_file(
         raise
     except Exception as error:
         raise ArtifactUploadError(
-            f"Unable to upload artifact '{source_path.name}' to Google Drive"
+            f"Unable to upload artifact '{source_path.name}' to Google Drive: "
+            f"{describe_api_error(error)}"
         ) from error
     finally:
         stream = media.stream()

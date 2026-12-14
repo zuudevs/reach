@@ -40,6 +40,13 @@ class FakeRequest:
         return self.result
 
 
+class FakeApiError(Exception):
+    def __init__(self, status_code: int, reason: str) -> None:
+        super().__init__(reason)
+        self.status_code = status_code
+        self.reason = reason
+
+
 class FakeFiles:
     def __init__(self) -> None:
         self.items: list[dict[str, Any]] = []
@@ -47,6 +54,7 @@ class FakeFiles:
         self.updated: list[str] = []
         self.next_id = 1
         self.list_error: Exception | None = None
+        self.create_error: Exception | None = None
 
     def list(self, **kwargs: Any) -> FakeRequest:
         if self.list_error is not None:
@@ -79,6 +87,8 @@ class FakeFiles:
         return FakeRequest({"files": matches})
 
     def create(self, **kwargs: Any) -> FakeRequest:
+        if self.create_error is not None:
+            raise self.create_error
         body = dict(kwargs.get("body", {}))
         item = {
             "id": f"drive-id-{self.next_id}",
@@ -242,6 +252,22 @@ class ArtifactToGoogleDriveTest(unittest.TestCase):
             if item["mimeType"] != uploader.FOLDER_MIME_TYPE
         ]
         self.assertEqual(len(files), 1)
+
+    def test_upload_failure_reports_safe_api_diagnostics(self) -> None:
+        drive = FakeDrive()
+        drive.files_api.create_error = FakeApiError(
+            403,
+            "Insufficient permission",
+        )
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            artifact = Path(temporary_directory) / "test-report.json"
+            artifact.write_text('{"status":"passed"}\n', encoding="utf-8")
+
+            with self.assertRaisesRegex(
+                uploader.ArtifactUploadError,
+                "HTTP 403: Insufficient permission",
+            ):
+                uploader.upload_or_update_file(drive, artifact, "artifact")
 
     def test_discover_artifact_groups_rejects_empty_directory(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
