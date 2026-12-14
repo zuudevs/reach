@@ -6,7 +6,14 @@ if(RUN_CLANG_TIDY_SCRIPT)
             -quiet
             -p ${CMAKE_BINARY_DIR}
             -config-file ${CMAKE_SOURCE_DIR}/.clang-tidy
-            .*[/\\\\]app[/\\\\]src[/\\\\].*
+            ".*[/\\\\]app[/\\\\]src[/\\\\].*"
+        COMMAND ${Python3_EXECUTABLE} ${RUN_CLANG_TIDY_SCRIPT}
+            -quiet
+            -p ${CMAKE_BINARY_DIR}
+            -config-file ${CMAKE_SOURCE_DIR}/.clang-tidy
+            -warnings-as-errors=*
+            "-header-filter=.*[/\\\\]tests[/\\\\].*"
+            ".*[/\\\\]tests[/\\\\].*"
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         COMMENT "Running clang-tidy in parallel"
         VERBATIM
@@ -18,7 +25,7 @@ if(RUN_CLANG_TIDY_SCRIPT)
             -p ${CMAKE_BINARY_DIR}
             -config-file ${CMAKE_SOURCE_DIR}/.clang-tidy
             -fix
-            .*[/\\\\]app[/\\\\]src[/\\\\].*
+            ".*[/\\\\](app[/\\\\]src|tests)[/\\\\].*"
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         COMMENT "Running clang-tidy with auto-fix"
         VERBATIM

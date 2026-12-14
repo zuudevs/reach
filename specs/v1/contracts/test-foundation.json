@@ -1,0 +1,121 @@
+{
+	"schema_version": "v1.0.0",
+	"contract_id": "reach-test-foundation-v1",
+	"topic": "test-correctness",
+	"measurement_kind": "correctness",
+	"objective": "Verify Reach unit and installed-application integration gates on every supported Windows architecture.",
+	"metric": {
+		"name": "test_pass_rate",
+		"unit": "passed_tests/total_tests"
+	},
+	"dataset": {
+		"name": "repository-owned unit and installation smoke tests",
+		"checksum": "tracked-files"
+	},
+	"baseline": {
+		"commit": "388ef406196dbdb84b6d0ed1e5a35d65ec10a4de",
+		"policy": "The merged parent is the correctness baseline; no baseline behavior may regress."
+	},
+	"candidate": {
+		"policy": "Candidate must pass every gate on the same runner and toolchain."
+	},
+	"environment": {
+		"presets": [
+			"reach-debug-x86",
+			"reach-debug-x64",
+			"reach-release-x86",
+			"reach-release-x64",
+			"reach-sanitize-x64"
+		],
+		"build_types": [
+			"Debug",
+			"RelWithDebInfo",
+			"Release"
+		],
+		"compiler": {
+			"id": "Clang",
+			"version_prefix": "23.1."
+		},
+		"architectures": [
+			"x86",
+			"x64"
+		],
+		"cache_state": "Warm dependency restore is allowed; test execution starts from a clean process."
+	},
+	"protocol": {
+		"warm_up": "Build all test targets before invoking CTest.",
+		"repetitions": 1,
+		"duration": "Not applicable; correctness gates are deterministic.",
+		"cache_assumption": "Dependency binaries may be restored from the CI cache; no application state is reused between tests."
+	},
+	"noise_band": "Not applicable.",
+	"minimum_meaningful_delta": "Not applicable.",
+	"secondary_regression_limits": [
+		"Zero failed unit tests.",
+		"Zero skipped unit tests.",
+		"Zero failed integration tests.",
+		"Zero sanitizer findings."
+	],
+	"gates": [
+		{
+			"name": "unit",
+			"presets": [
+				"reach-debug-x86",
+				"reach-debug-x64",
+				"reach-release-x86",
+				"reach-release-x64"
+			],
+			"command": "ctest --test-dir build/<preset> -L unit --output-on-failure --no-tests=error",
+			"requirement": "All registered unit tests pass."
+		},
+		{
+			"name": "integration",
+			"presets": [
+				"reach-release-x86",
+				"reach-release-x64"
+			],
+			"command": "ctest --test-dir build/<preset> -L integration --output-on-failure --no-tests=error",
+			"requirement": "The installed executable, transitive runtime DLLs, architectures, loadability, and required assets are valid for the requested architecture."
+		},
+		{
+			"name": "sanitizer",
+			"presets": [
+				"reach-sanitize-x64"
+			],
+			"command": "ctest --test-dir build/reach-sanitize-x64 --output-on-failure --no-tests=error",
+			"requirement": "All unit and installed-application tests pass with AddressSanitizer and UndefinedBehaviorSanitizer enabled."
+		},
+		{
+			"name": "all",
+			"presets": [
+				"reach-debug-x86",
+				"reach-debug-x64",
+				"reach-release-x86",
+				"reach-release-x64",
+				"reach-sanitize-x64"
+			],
+			"command": "ctest --test-dir build/<preset> --output-on-failure --no-tests=error",
+			"requirement": "All tests registered for the preset pass."
+		}
+	],
+	"artifacts": {
+		"unit": {
+			"test_report": "dist/<preset>/test-results/test-report.json",
+			"junit_xml": "dist/<preset>/test-results/ctest-junit.xml"
+		},
+		"integration": {
+			"test_report": "dist/<preset>/test-results/test-report.json",
+			"junit_xml": "dist/<preset>/test-results/ctest-junit.xml"
+		},
+		"sanitizer": {
+			"test_report": "dist/<preset>/sanitizer/test-report.json",
+			"junit_xml": "dist/<preset>/sanitizer/ctest-junit.xml"
+		},
+		"all": {
+			"test_report": "dist/<preset>/test-results/test-report.json",
+			"junit_xml": "dist/<preset>/test-results/ctest-junit.xml"
+		},
+		"schema": "specs/v1/test.schema.json"
+	},
+	"result_schema": "specs/v1/test.schema.json"
+}

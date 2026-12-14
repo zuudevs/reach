@@ -1,0 +1,120 @@
+include(GoogleTest)
+
+add_test(
+	NAME reach_unit_lint_script_tests
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${CMAKE_CURRENT_SOURCE_DIR}/lint_scripts_test.py"
+)
+set_tests_properties(reach_unit_lint_script_tests PROPERTIES
+	LABELS "unit"
+	TIMEOUT 60
+)
+
+function(reach_prepare_unit_test_runtime target)
+	add_custom_command(TARGET ${target} POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different
+			$<TARGET_RUNTIME_DLLS:${target}>
+			$<TARGET_FILE_DIR:${target}>
+		COMMAND_EXPAND_LISTS
+		VERBATIM
+	)
+endfunction()
+
+add_executable(reach_unit_algo_tests algo_test.cpp)
+target_include_directories(reach_unit_algo_tests
+	PRIVATE
+		"${CMAKE_SOURCE_DIR}/app/include"
+		"${CMAKE_BINARY_DIR}/include"
+)
+target_compile_features(reach_unit_algo_tests PRIVATE cxx_std_23)
+target_link_libraries(reach_unit_algo_tests
+	PRIVATE
+		GTest::gtest_main
+		GTest::gtest
+)
+reach_prepare_unit_test_runtime(reach_unit_algo_tests)
+gtest_discover_tests(reach_unit_algo_tests PROPERTIES LABELS unit DISCOVERY_MODE PRE_TEST)
+
+add_executable(reach_unit_color_hex_tests color_hex_test.cpp)
+target_include_directories(reach_unit_color_hex_tests
+	PRIVATE
+		"${CMAKE_SOURCE_DIR}/app/include"
+		"${CMAKE_BINARY_DIR}/include"
+)
+target_compile_features(reach_unit_color_hex_tests PRIVATE cxx_std_23)
+target_link_libraries(reach_unit_color_hex_tests
+	PRIVATE
+		GTest::gtest_main
+		GTest::gtest
+)
+reach_prepare_unit_test_runtime(reach_unit_color_hex_tests)
+gtest_discover_tests(reach_unit_color_hex_tests PROPERTIES LABELS unit DISCOVERY_MODE PRE_TEST)
+
+add_executable(reach_unit_enum_operator_tests enum_operator_test.cpp)
+target_include_directories(reach_unit_enum_operator_tests
+	PRIVATE
+		"${CMAKE_SOURCE_DIR}/app/include"
+		"${CMAKE_BINARY_DIR}/include"
+)
+target_compile_features(reach_unit_enum_operator_tests PRIVATE cxx_std_23)
+target_link_libraries(reach_unit_enum_operator_tests
+	PRIVATE
+		GTest::gtest_main
+		GTest::gtest
+)
+reach_prepare_unit_test_runtime(reach_unit_enum_operator_tests)
+gtest_discover_tests(reach_unit_enum_operator_tests PROPERTIES LABELS unit DISCOVERY_MODE PRE_TEST)
+
+add_executable(reach_unit_slider_tests slider_test.cpp)
+target_include_directories(reach_unit_slider_tests
+	PRIVATE
+		"${CMAKE_SOURCE_DIR}/app/include"
+		"${CMAKE_BINARY_DIR}/include"
+)
+target_compile_features(reach_unit_slider_tests PRIVATE cxx_std_23)
+target_link_libraries(reach_unit_slider_tests
+	PRIVATE
+		GTest::gtest_main
+		GTest::gtest
+		SDL3::SDL3
+)
+reach_prepare_unit_test_runtime(reach_unit_slider_tests)
+gtest_discover_tests(reach_unit_slider_tests PROPERTIES LABELS unit DISCOVERY_MODE PRE_TEST)
+
+add_executable(reach_unit_container_tests container_test.cpp)
+target_include_directories(reach_unit_container_tests
+	PRIVATE
+		"${CMAKE_SOURCE_DIR}/app/include"
+		"${CMAKE_BINARY_DIR}/include"
+)
+target_compile_features(reach_unit_container_tests PRIVATE cxx_std_23)
+target_link_libraries(reach_unit_container_tests
+	PRIVATE
+		GTest::gtest_main
+		GTest::gtest
+		SDL3::SDL3
+)
+reach_prepare_unit_test_runtime(reach_unit_container_tests)
+gtest_discover_tests(reach_unit_container_tests PROPERTIES LABELS unit DISCOVERY_MODE PRE_TEST)
+
+if(ENABLE_SANITIZERS)
+	foreach(reach_unit_target IN ITEMS
+		reach_unit_algo_tests
+		reach_unit_color_hex_tests
+		reach_unit_enum_operator_tests
+		reach_unit_slider_tests
+		reach_unit_container_tests
+	)
+		reach_enable_sanitizers("${reach_unit_target}")
+	endforeach()
+endif()
+
+add_custom_target(reach_unit_tests)
+add_dependencies(reach_unit_tests
+	reach_unit_algo_tests
+	reach_unit_color_hex_tests
+	reach_unit_enum_operator_tests
+	reach_unit_slider_tests
+	reach_unit_container_tests
+)
