@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
+from google.oauth2 import credentials as oauth2_credentials
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
@@ -40,8 +41,35 @@ class ArtifactGroup:
     files: tuple[Path, ...]
 
 
+def credentials_from_info(credential_info: dict[str, Any]):
+    """Create Google credentials from a supported credential document."""
+
+    credential_type = credential_info.get("type")
+    try:
+        if credential_type == "authorized_user":
+            return oauth2_credentials.Credentials.from_authorized_user_info(
+                credential_info,
+                scopes=SCOPES,
+            )
+        if credential_type == "service_account":
+            return service_account.Credentials.from_service_account_info(
+                credential_info,
+                scopes=SCOPES,
+            )
+    except (TypeError, ValueError) as error:
+        raise ConfigurationError(
+            f"{GDRIVE_SERVICE_CREDENTIALS_ENV} is not valid "
+            f"{credential_type or 'Google'} credentials"
+        ) from error
+
+    raise ConfigurationError(
+        f"{GDRIVE_SERVICE_CREDENTIALS_ENV} must contain authorized-user or "
+        "service-account credentials"
+    )
+
+
 def load_credentials(raw_credentials: str):
-    """Load service-account credentials from JSON or a JSON file path."""
+    """Load Google credentials from JSON or a JSON file path."""
 
     text = raw_credentials.strip()
     if not text:
@@ -49,6 +77,7 @@ def load_credentials(raw_credentials: str):
             f"{GDRIVE_SERVICE_CREDENTIALS_ENV} is not set"
         )
 
+    credential_info: Any
     if text.startswith("{"):
         try:
             credential_info = json.loads(text)
@@ -56,37 +85,25 @@ def load_credentials(raw_credentials: str):
             raise ConfigurationError(
                 f"{GDRIVE_SERVICE_CREDENTIALS_ENV} contains invalid JSON: {error}"
             ) from error
-        if not isinstance(credential_info, dict):
+    else:
+        credential_path = Path(text).expanduser()
+        if not credential_path.is_file():
             raise ConfigurationError(
-                f"{GDRIVE_SERVICE_CREDENTIALS_ENV} must contain a JSON object"
+                f"{GDRIVE_SERVICE_CREDENTIALS_ENV} must be Google credentials "
+                "JSON or a path to a JSON file"
             )
         try:
-            return service_account.Credentials.from_service_account_info(
-                credential_info,
-                scopes=SCOPES,
-            )
-        except (TypeError, ValueError) as error:
+            credential_info = json.loads(credential_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
             raise ConfigurationError(
-                f"{GDRIVE_SERVICE_CREDENTIALS_ENV} is not valid service-account "
-                "credentials"
+                f"Unable to load Google credentials from '{credential_path}'"
             ) from error
 
-    credential_path = Path(text).expanduser()
-    if not credential_path.is_file():
+    if not isinstance(credential_info, dict):
         raise ConfigurationError(
-            f"{GDRIVE_SERVICE_CREDENTIALS_ENV} must be service-account JSON "
-            "or a path to a JSON file"
+            f"{GDRIVE_SERVICE_CREDENTIALS_ENV} must contain a JSON object"
         )
-    try:
-        return service_account.Credentials.from_service_account_file(
-            str(credential_path),
-            scopes=SCOPES,
-        )
-    except (OSError, TypeError, ValueError) as error:
-        raise ConfigurationError(
-            f"Unable to load service-account credentials from "
-            f"'{credential_path}'"
-        ) from error
+    return credentials_from_info(credential_info)
 
 
 def load_environment_configuration() -> tuple[Any, str]:

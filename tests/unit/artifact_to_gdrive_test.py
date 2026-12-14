@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import sys
 import tempfile
@@ -10,6 +11,7 @@ import unittest
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from unittest import mock
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -136,6 +138,58 @@ class ArtifactToGoogleDriveTest(unittest.TestCase):
     def test_load_credentials_rejects_missing_value(self) -> None:
         with self.assertRaises(uploader.ConfigurationError):
             uploader.load_credentials("")
+
+    def test_load_credentials_accepts_authorized_user(self) -> None:
+        credential_info = {
+            "type": "authorized_user",
+            "client_id": "test-client-id",
+            "client_secret": "test-client-secret",
+            "refresh_token": "test-refresh-token",
+            "token_uri": "https://oauth2.googleapis.com/token",
+        }
+        expected_credentials = object()
+
+        with mock.patch.object(
+            uploader.oauth2_credentials.Credentials,
+            "from_authorized_user_info",
+            return_value=expected_credentials,
+        ) as from_authorized_user_info:
+            credentials = uploader.load_credentials(json.dumps(credential_info))
+
+        self.assertIs(credentials, expected_credentials)
+        from_authorized_user_info.assert_called_once_with(
+            credential_info,
+            scopes=uploader.SCOPES,
+        )
+
+    def test_load_credentials_accepts_service_account(self) -> None:
+        credential_info = {
+            "type": "service_account",
+            "client_email": "test@example.invalid",
+            "private_key": "test-private-key",
+            "token_uri": "https://oauth2.googleapis.com/token",
+        }
+        expected_credentials = object()
+
+        with mock.patch.object(
+            uploader.service_account.Credentials,
+            "from_service_account_info",
+            return_value=expected_credentials,
+        ) as from_service_account_info:
+            credentials = uploader.load_credentials(json.dumps(credential_info))
+
+        self.assertIs(credentials, expected_credentials)
+        from_service_account_info.assert_called_once_with(
+            credential_info,
+            scopes=uploader.SCOPES,
+        )
+
+    def test_load_credentials_rejects_unknown_credential_type(self) -> None:
+        with self.assertRaisesRegex(
+            uploader.ConfigurationError,
+            "authorized-user or service-account",
+        ):
+            uploader.load_credentials(json.dumps({"type": "unsupported"}))
 
     def test_ensure_folder_reuses_existing_folder(self) -> None:
         drive = FakeDrive()
