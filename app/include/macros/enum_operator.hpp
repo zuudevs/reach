@@ -23,7 +23,9 @@
     }                                                                     \
     constexpr EnumType operator~(EnumType val) noexcept {                 \
         return static_cast<EnumType>(                                     \
-            ~static_cast<std::underlying_type_t<EnumType>>(val)           \
+            static_cast<std::underlying_type_t<EnumType>>(                \
+                ~static_cast<std::underlying_type_t<EnumType>>(val)       \
+            )                                                             \
         );                                                                \
     }                                                                     \
     constexpr EnumType operator|=(EnumType &lhs, EnumType rhs) noexcept { \
