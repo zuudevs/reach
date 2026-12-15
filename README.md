@@ -1,34 +1,96 @@
-<div style="display:flex;flex-direction:column">
-	<div style="display:flex;flex-direction:row;justify-content:center;">
-		<div style="display:flex;flex-direction:column;align-items:center;">
-			<img src="./assets/images/logo.svg" style="width:10em">
-			<p style="font-size:2em">Reach</p>
-		</div>
-	</div>
+<div align="center">
+  <img src="./assets/images/logo.svg" width="96" alt="Reach logo">
+  <h1>Reach</h1>
 </div>
 
+English | [Bahasa Indonesia](README.id.md)
 
----
+**Reach** is a small Windows companion app that puts your Bluetooth audio controls in one place: switch Bluetooth on or off, record what your headset is playing into a WAV file, and set the volume.
 
-Reach is a Windows C++23 application. Its CI uploads test, sanitizer, and LLVM source-coverage reports to a configured Google Drive folder through the **Reach CI Artifact Uploader**.
+[![CI](https://github.com/zuudevs/reach/actions/workflows/ci.yml/badge.svg)](https://github.com/zuudevs/reach/actions/workflows/ci.yml)
+[![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C)](https://isocpp.org/)
+[![Windows](https://img.shields.io/badge/platform-Windows-0078D4?logo=windows)](https://learn.microsoft.com/windows/)
 
-The x64 coverage report can be reproduced locally with:
+## What is Reach?
+
+Reach is a **companion app**: a small utility that stays next to your other windows instead of taking over the screen. It talks to Windows directly, so you can do three things in one place instead of hunting through Settings and sound mixers:
+
+- **Switch Bluetooth on or off** and see whether a device is connected.
+- **Record what your Bluetooth device is playing** — a lecture through a headset, for example — into a normal `.wav` file. This captures the *playback* stream, not your microphone.
+- **Mute or unmute the speaker and change the volume** with one slider.
+
+The window is borderless and small (480×96 pixels plus a draggable title bar), so it can sit in a corner while you work. New to this kind of program? Reach is a **Windows-only desktop application written in C++23**: [SDL3](https://libsdl.org/) draws the interface, Windows' own audio APIs do the actual work, and everything else in this repository (tests, lint rules, CI) supports that one program.
+
+## Features
+
+- Bluetooth power toggle with connected-device status
+- One-click recording of Bluetooth playback to WAV (48 kHz, 16-bit, stereo)
+- On-screen recording timer
+- Speaker mute/unmute and a volume slider
+- Lightweight borderless window you can drag anywhere
+- x86 and x64 builds with automated tests, formatting, and static-analysis gates
+
+## Requirements
+
+To **run** Reach: Windows 10 or 11 (x64 recommended).
+
+To **build** it: Windows 10/11, [CMake](https://cmake.org/) 4.4.4, [Ninja](https://ninja-build.org/), [Clang](https://clang.llvm.org/) 23.1.3, [Python](https://www.python.org/) 3.12, and [vcpkg](https://vcpkg.io/) with `VCPKG_ROOT` pointing at it. Full setup: [BUILD.md](BUILD.md).
+
+## Quick start
 
 ```powershell
-cmake --preset reach-coverage-x64
-cmake --build --preset reach-coverage-x64 --target coverage-test-report
+git clone https://github.com/zuudevs/reach.git
+cd reach
+$env:VCPKG_ROOT = "C:\path\to\vcpkg"                        # where vcpkg is installed
+cmake --preset reach-release-x64                             # prepare the build folder
+cmake --build --preset reach-release-x64                     # compile reach.exe
+ctest --test-dir build/reach-release-x64 --output-on-failure # run the tests
+
+cmake --install build/reach-release-x64                      # install into dist/
+cd dist\reach-release-x64\bin
+.\reach.exe
 ```
 
-The same-job baseline comparison that CI enforces can be reproduced with a baseline worktree outside the repository:
+Reach loads its fonts and images relative to the working directory, so it has to be started from `bin`. Recordings are written to `recordings\reach_bt_<timestamp>.wav` next to the executable.
 
-```powershell
-$baseline = "C:\path\to\reach-coverage-baseline"
-git worktree add $baseline 8fb6b5af3a994350dec9b54729f8110d37ebe4d1
-cmake --preset reach-coverage-x64 -S $baseline -B "$baseline/build/reach-coverage-x64"
-cmake --build "$baseline/build/reach-coverage-x64" --target coverage-test-report
-python lint/compare_coverage_reports.py --contract specs/v1/contracts/coverage-foundation.json --baseline-report "$baseline/dist/reach-coverage-x64/coverage/coverage-report.json" --candidate-report dist/reach-coverage-x64/coverage/coverage-report.json --output dist/reach-coverage-x64/coverage/coverage-comparison.json --schema specs/v1/coverage-comparison.schema.json
+> **Beginner note:** a *preset* is a ready-made set of build settings saved in `CMakePresets.json`. `reach-release-x64` means "optimised 64-bit build"; use `reach-debug-x64` while you are changing code.
+
+## Project structure
+
+```
+app/          the application itself
+  src/        implementation files (main, drivers, utilities)
+  include/    headers, grouped by concern
+  assets/     fonts and images shipped with the app
+tests/        unit tests (isolated) and integration tests (installed app)
+lint/         repository checks: version, structure, reports, coverage comparison
+specs/        versioned measurement contracts and result schemas
+cmake/        CMake modules for tests, lint, sanitizers, and coverage
 ```
 
-Coverage measurement is x64-only in v1: `reach-coverage-x86` is not a preset accepted by the measurement contract.
+## How it works
 
-The measurement contract is `specs/v1/contracts/coverage-foundation.json`. The generated report is written to `dist/reach-coverage-x64/coverage/`, and the comparison result to `dist/reach-coverage-x64/coverage/coverage-comparison.json`. See the [privacy policy](PRIVACY.md) for information about Google Drive access and uploaded CI reports.
+| Layer | Where | Job |
+|---|---|---|
+| Drivers | `app/include/drivers`, `app/src/drivers` | Talk to Windows: Bluetooth state, speaker volume, audio capture. |
+| Widgets | `app/include/widgets` | Generic building blocks: containers, labels, buttons, sliders. |
+| UI | `app/include/ui` | The controls you actually see: window bar, Bluetooth/record/speaker buttons, volume slider. |
+| Utilities | `app/include/utils`, `app/src/utils` | Shared helpers: font pool and SVG atlas texture. |
+
+The recording path is the interesting one: Reach asks Windows which process is playing Bluetooth audio, then opens a *process loopback* stream for that process and writes the raw PCM samples into a WAV file.
+
+## Documentation
+
+| Document | Purpose |
+|---|---|
+| [BUILD.md](BUILD.md) | Prerequisites, presets, build, test, and coverage commands |
+| [docs/CI.md](docs/CI.md) | What CI runs, the coverage gate, and artifact upload |
+| [PRIVACY.md](PRIVACY.md) | What the CI artifact uploader sends to Google Drive |
+
+## Status
+
+Reach is at version **0.1.0** and still early: Windows only, minimal interface. Bugs and ideas are welcome in the [issue tracker](https://github.com/zuudevs/reach/issues).
+
+## License
+
+TODO: this repository has no LICENSE file yet. Add one before publishing a release.
