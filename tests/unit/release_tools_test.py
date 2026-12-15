@@ -456,11 +456,32 @@ class ReleaseToolsTest(unittest.TestCase):
             "Reach-$env:VERSION-x64-setup.exe",
             "Reach-$env:VERSION-x64-portable.zip",
             "SHA256SUMS.txt",
-            "winget/zuudevs.Reach.yaml",
-            "winget/zuudevs.Reach.locale.en-US.yaml",
-            "winget/zuudevs.Reach.installer.yaml",
+            "zuudevs.Reach.yaml",
+            "zuudevs.Reach.locale.en-US.yaml",
+            "zuudevs.Reach.installer.yaml",
         ):
             self.assertIn(asset, workflow)
+
+    def test_the_release_workflow_records_the_flat_asset_names(self) -> None:
+        # GitHub release assets are flat, so the checksum file has to name
+        # the files exactly as they are published. A "winget/" prefix would
+        # break "sha256sum -c SHA256SUMS.txt" for a user who downloads every
+        # asset into one folder.
+        workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "release.yml")
+
+        self.assertIn('$lines += "$digest  $($file.Name)"', workflow)
+        self.assertNotIn('"winget/$($file.Name)"', workflow)
+
+    def test_the_release_workflow_writes_unix_line_endings_in_the_checksums(
+        self,
+    ) -> None:
+        # "sha256sum -c" reads a carriage return as part of the file name,
+        # so a checksum file with Windows line endings fails on every entry.
+        workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "release.yml")
+
+        self.assertIn("[System.IO.File]::WriteAllText(", workflow)
+        self.assertIn('($lines -join "`n") + "`n"', workflow)
+        self.assertNotIn("$lines | Set-Content -Path $checksums", workflow)
 
     def test_the_ci_workflow_runs_on_a_release_tag(self) -> None:
         workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml")

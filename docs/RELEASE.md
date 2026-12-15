@@ -92,10 +92,10 @@ The release publishes the following assets on the GitHub Release page:
 |---|---|
 | `Reach-<version>-x64-setup.exe` | The Inno Setup installer. Installs per user, creates a Start Menu shortcut, and registers an uninstaller. |
 | `Reach-<version>-x64-portable.zip` | The same application without an installer: a `bin` folder and an `assets` folder. Unpack it and run `bin\reach.exe`. |
-| `SHA256SUMS.txt` | The SHA-256 of every other asset, in the `sha256sum` format. |
-| `winget/zuudevs.Reach.yaml` | The Windows Package Manager version file. |
-| `winget/zuudevs.Reach.locale.en-US.yaml` | The Windows Package Manager locale file. |
-| `winget/zuudevs.Reach.installer.yaml` | The Windows Package Manager installer file, with the real installer checksum. |
+| `SHA256SUMS.txt` | The SHA-256 of every other asset, in the `sha256sum` format. Download every asset into one folder to check them all with `sha256sum -c SHA256SUMS.txt`. |
+| `zuudevs.Reach.yaml` | The Windows Package Manager version file. |
+| `zuudevs.Reach.locale.en-US.yaml` | The Windows Package Manager locale file. |
+| `zuudevs.Reach.installer.yaml` | The Windows Package Manager installer file, with the real installer checksum. |
 
 The installer is built from the **installed** tree, so the shipped payload is exactly the tree that the integration smoke test validated: the executable, the SDL3 runtime DLLs, and the shipped fonts and images.
 
@@ -115,7 +115,7 @@ The value must equal the one in `SHA256SUMS.txt`. Install it on a clean machine,
 
 The Windows Package Manager submission is manual. The release workflow renders the manifest and attaches it to the release, so nothing has to be hand-edited.
 
-1. Download the three `winget/` files from the release and keep their names.
+1. Download the three manifest files from the release and keep their names. Put them in one folder so that `winget validate --manifest <folder>` can read the whole set.
 2. Validate them with the Windows Package Manager client:
 
    ```powershell
