@@ -9,7 +9,7 @@ Reach menjalankan setiap *push* dan *pull request* ke `main` melalui workflow di
 | Job | Apa yang dikerjakan | Gagal bila |
 |---|---|---|
 | `format` | Menjalankan `clang-format --dry-run --Werror` pada setiap `.cpp` dan `.hpp` di `app/` dan `tests/` | Ada berkas yang formatnya berbeda |
-| `lint` | Menjalankan pemeriksaan repository berbasis Python: konsistensi versi, batas struktur, validasi skema dan kontrak, kebijakan artifact | Aturan versi, struktur, skema, kontrak, atau artifact dilanggar |
+| `lint` | Menjalankan pemeriksaan repository berbasis Python: konsistensi versi, batas struktur, validasi skema dan kontrak, tautan dokumentasi, kebijakan artifact | Aturan versi, struktur, skema, kontrak, tautan, atau artifact dilanggar |
 | `tidy` | Menjalankan `clang-tidy` lewat target CMake `tidy` pada `reach-debug-x64` | Backlog analisis statik bertambah |
 | `unit-test` | Membangun dan menjalankan unit test pada empat preset (`reach-debug-x86`, `reach-debug-x64`, `reach-release-x86`, `reach-release-x64`) | Ada unit test yang gagal |
 | `integration-test` | Memasang aplikasi ke `dist/<preset>` lalu menjalankan smoke test yang memvalidasi executable, DLL runtime, dan aset yang ikut dikirim | Tree hasil install tidak valid |
@@ -33,6 +33,7 @@ Job `lint` menjalankan skrip berikut dari `lint/`:
 | `python lint/validate_artifacts.py --schema specs/v1/coverage.schema.json` | Laporan coverage cocok dengan skema laporan coverage v1 |
 | `python lint/validate_coverage_contract.py --contract specs/v1/contracts/coverage-foundation.json` | Kontrak coverage valid |
 | `python lint/validate_artifacts.py --schema specs/v1/coverage-comparison.schema.json` | Hasil perbandingan coverage cocok dengan skema perbandingan v1 |
+| `python lint/check_links.py --root .` | Setiap tautan relatif pada dokumentasi Markdown yang ter-*track* menunjuk berkas yang ada |
 | `python lint/check_artifacts.py --root .` | Folder output hanya berisi berkas yang diizinkan oleh kebijakan artifact |
 
 Pemeriksaan agregat yang sama tersedia secara lokal lewat target CMake `lint`; lihat [BUILD.md](../BUILD.id.md).

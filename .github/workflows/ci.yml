@@ -74,6 +74,9 @@ jobs:
       - name: Validate coverage comparison schema
         run: python lint/validate_artifacts.py --schema specs/v1/coverage-comparison.schema.json
 
+      - name: Check relative Markdown links
+        run: python lint/check_links.py --root .
+
       - name: Check report output policy
         run: python lint/check_artifacts.py --root .
 

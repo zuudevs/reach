@@ -9,7 +9,7 @@ Reach runs every push and pull request against `main` through the workflow in [`
 | Job | What it does | Fails when |
 |---|---|---|
 | `format` | Runs `clang-format --dry-run --Werror` over every `.cpp` and `.hpp` in `app/` and `tests/` | A file is not formatted |
-| `lint` | Runs the Python repository checks: version consistency, structure boundaries, schema and contract validation, artifact policy | A version, structure, schema, contract, or artifact rule is violated |
+| `lint` | Runs the Python repository checks: version consistency, structure boundaries, schema and contract validation, documentation links, artifact policy | A version, structure, schema, contract, link, or artifact rule is violated |
 | `tidy` | Runs `clang-tidy` through the `tidy` CMake target on `reach-debug-x64` | The static-analysis backlog grows |
 | `unit-test` | Builds and runs the unit-test suite on four presets (`reach-debug-x86`, `reach-debug-x64`, `reach-release-x86`, `reach-release-x64`) | Any unit test fails |
 | `integration-test` | Installs the application into `dist/<preset>` and runs the smoke test that validates the executable, the runtime DLLs, and the shipped assets | The installed tree is invalid |
@@ -33,6 +33,7 @@ The `lint` job runs these scripts from `lint/`:
 | `python lint/validate_artifacts.py --schema specs/v1/coverage.schema.json` | The coverage report matches the v1 coverage-report schema |
 | `python lint/validate_coverage_contract.py --contract specs/v1/contracts/coverage-foundation.json` | The coverage contract is valid |
 | `python lint/validate_artifacts.py --schema specs/v1/coverage-comparison.schema.json` | The coverage comparison result matches the v1 comparison schema |
+| `python lint/check_links.py --root .` | Every relative link in the tracked Markdown documentation points at a file that exists |
 | `python lint/check_artifacts.py --root .` | Output directories contain only the files the artifact policy allows |
 
 The same aggregate checks are available locally through the `lint` CMake target; see [BUILD.md](../BUILD.md).

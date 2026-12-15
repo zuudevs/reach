@@ -79,6 +79,16 @@ add_custom_target(lint-coverage-comparison-schema
 	VERBATIM
 )
 
+add_custom_target(lint-links
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/check_links.py"
+		--root "${CMAKE_SOURCE_DIR}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Checking relative Markdown links"
+	VERBATIM
+)
+
 add_custom_target(lint-artifacts
 	COMMAND
 		"${Python3_EXECUTABLE}"
@@ -98,5 +108,6 @@ add_custom_target(lint
 		lint-coverage-schema
 		lint-coverage-contract
 		lint-coverage-comparison-schema
+		lint-links
 		lint-artifacts
 )
