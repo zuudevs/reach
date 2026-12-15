@@ -63,6 +63,7 @@ REQUIRED_FILES = (
 	"lint/check_links.py",
 	"lint/render_winget_manifest.py",
 	"lint/extract_release_notes.py",
+	"lint/check_winget_validation.py",
 	"scripts/artifact-to-gdrive.py",
 	"packaging/winget/Reach.iss",
 	"packaging/winget/generate_installer_icon.py",

@@ -84,6 +84,8 @@ The last check matters: if the tag was moved after CI ran, the release is refuse
 
 The workflow has two jobs. `resolve-release` decides whether the run may publish and which tag it publishes. It reads the tag from the run's head branch and cross-checks it against the tags the repository API reports, so the release does not depend on a single field of the trigger payload. `build-release` does the work, and only runs when `resolve-release` marked the run as eligible.
 
+The product is built from the tag, and the release tooling comes from the default branch. A tag is a snapshot of the product, not of the process that publishes it, so the tooling that renders and checks the manifests is always the reviewed version on the default branch.
+
 ## 4. Published artifacts
 
 The release publishes the following assets on the GitHub Release page:
@@ -168,6 +170,7 @@ Signing is a release-time concern and does not need a change to the application.
 | The release workflow run says "Unknown event" and "Startup failure" | GitHub could not parse the `workflow_run` trigger. The trigger matches workflow names as glob patterns, so a `+` in a workflow name has to be escaped as `\+` in `.github/workflows/release.yml`. The trigger uses single quotes, because a backslash starts an escape sequence inside a YAML double-quoted string. |
 | The release workflow refuses to publish | The tag no longer points at the commit CI measured, or the CI run was not green. Delete and re-create the tag only if it was never published. |
 | `winget validate` reports a checksum mismatch | The manifest was rendered before the installer was rebuilt. Re-render it from the published assets. |
+| `winget validate` reports "The schema header URL does not match the expected pattern" | The client is older than manifest schema 1.28.0 and compares the schema header against the schema it knows. The header follows the convention of the community repository, and a current client validates the manifests without a warning. The release workflow allows exactly this one warning and fails on every other one. |
 | `winget validate` reports an unknown `ProductCode` | The `AppId` in `packaging/winget/Reach.iss` names the Add or Remove Programs entry, and Inno Setup appends `_is1` to it. The `ProductCode` in the installer manifest must be that full key name, `zuudevs_Reach_is1`. |
 | The installed application shows no icons or text | It was started from a folder other than `bin`. Reach resolves `../assets/...` relative to the current working directory. |
 | The installed application cannot be uninstalled with `winget uninstall` | The package was not installed through WinGet. Uninstall it from Windows Settings instead. |

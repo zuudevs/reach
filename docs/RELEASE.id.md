@@ -84,6 +84,8 @@ Pemeriksaan terakhir penting: bila tag dipindahkan setelah CI berjalan, rilis di
 
 Workflow ini punya dua job. `resolve-release` memutuskan apakah sebuah run boleh menerbitkan dan tag mana yang terbit. Tag diambil dari head branch run itu lalu dicocokkan ulang dengan daftar tag yang dilaporkan API repository, sehingga rilis tidak bergantung pada satu field saja dari payload pemicu. `build-release` melakukan pekerjaannya, dan hanya berjalan bila `resolve-release` menandai run itu sebagai layak.
 
+Produk dibangun dari tag, sedangkan tooling rilis berasal dari branch default. Tag adalah cuplikan produk, bukan cuplikan proses yang menerbitkannya, jadi tooling yang merender dan memeriksa manifest selalu memakai versi yang sudah ditinjau di branch default.
+
 ## 4. Artifact yang terbit
 
 Rilis menerbitkan asset berikut di halaman GitHub Release:
@@ -168,6 +170,7 @@ Pemberian tanda tangan adalah urusan waktu rilis dan tidak perlu perubahan pada 
 | Run workflow rilis berbunyi "Unknown event" dan "Startup failure" | GitHub gagal mengurai trigger `workflow_run`. Trigger itu mencocokkan nama workflow sebagai glob pattern, sehingga `+` pada nama workflow harus ditulis sebagai `\+` di `.github/workflows/release.yml`. Trigger memakai tanda kutip tunggal, karena backslash memulai escape sequence di dalam string YAML berkutip ganda. |
 | Workflow rilis menolak menerbitkan | Tag sudah tidak menunjuk commit yang diukur CI, atau run CI tidak hijau. Hapus dan buat ulang tag hanya kalau tag itu belum pernah terbit. |
 | `winget validate` melaporkan checksum tidak cocok | Manifest dirender sebelum installer dibangun ulang. Render ulang dari asset yang sudah terbit. |
+| `winget validate` melaporkan "The schema header URL does not match the expected pattern" | Kliennya lebih tua dari manifest schema 1.28.0, jadi ia membandingkan schema header dengan schema yang ia kenal. Header itu sudah mengikuti konvensi repository komunitas, dan klien terbaru memvalidasi manifest tanpa warning. Workflow rilis mengizinkan tepat satu warning ini dan gagal pada warning lain. |
 | `winget validate` melaporkan `ProductCode` tidak dikenal | `AppId` di `packaging/winget/Reach.iss` menamai entri Add or Remove Programs, dan Inno Setup menambahkan `_is1` di belakangnya. `ProductCode` di manifest installer harus memakai nama key lengkap itu, yaitu `zuudevs_Reach_is1`. |
 | Aplikasi hasil install tidak menampilkan ikon atau teks | Aplikasi dijalankan dari folder selain `bin`. Reach me-*resolve* `../assets/...` relatif terhadap *current working directory*. |
 | Aplikasi hasil install tidak bisa di-*uninstall* dengan `winget uninstall` | Paket dipasang bukan melalui WinGet. Uninstall lewat Settings Windows. |

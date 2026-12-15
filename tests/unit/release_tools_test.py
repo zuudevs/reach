@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(LINT_DIR))
 
 import check_version  # noqa: E402
+import check_winget_validation  # noqa: E402
 import extract_release_notes  # noqa: E402
 import render_winget_manifest  # noqa: E402
 
@@ -34,6 +35,29 @@ ICON_GENERATOR = PACKAGING_DIR / "generate_installer_icon.py"
 
 PACKAGE_IDENTIFIER = "zuudevs.Reach"
 INSTALLER_SHA256_PLACEHOLDER = "{{INSTALLER_SHA256}}"
+
+# The Windows Package Manager client on the release runner is older than
+# manifest schema 1.28.0, so it compares the schema header against the
+# schema it knows and reports the header URL as a mismatch. The header is
+# correct; the warning is an artefact of the old client.
+OLD_CLIENT_SCHEMA_WARNING = (
+	"The schema header URL does not match the expected pattern"
+)
+OLD_CLIENT_VALIDATION_OUTPUT = (
+	"Manifest validation succeeded with warnings.\n"
+	"Manifest Warning: The schema header URL does not match the expected "
+	"pattern. Value: # yaml-language-server: $schema=https://aka.ms/"
+	"winget-manifest.installer.1.28.0.schema.json Line: 1, Column: 25 "
+	"File: zuudevs.Reach.installer.yaml\n"
+	"Manifest Warning: The schema header URL does not match the expected "
+	"pattern. Value: # yaml-language-server: $schema=https://aka.ms/"
+	"winget-manifest.defaultLocale.1.28.0.schema.json Line: 1, Column: 25 "
+	"File: zuudevs.Reach.locale.en-US.yaml\n"
+	"Manifest Warning: The schema header URL does not match the expected "
+	"pattern. Value: # yaml-language-server: $schema=https://aka.ms/"
+	"winget-manifest.version.1.28.0.schema.json Line: 1, Column: 25 "
+	"File: zuudevs.Reach.yaml\n"
+)
 
 # The workflow_run trigger matches its workflow names as glob patterns, so a
 # name that contains a glob metacharacter has to escape it. The Windows
@@ -488,6 +512,81 @@ class ReleaseToolsTest(unittest.TestCase):
 
         self.assertIn('tags:', workflow)
         self.assertIn('- "v*"', workflow)
+
+    def test_the_validation_check_accepts_the_known_old_client_warning(
+        self,
+    ) -> None:
+        # The release runner ships a Windows Package Manager client that
+        # predates manifest schema 1.28.0. It reports the schema header URL
+        # as a mismatch, and that one warning must not stop the release.
+        problems = check_winget_validation.collect_problems(
+            OLD_CLIENT_VALIDATION_OUTPUT,
+            [OLD_CLIENT_SCHEMA_WARNING],
+        )
+
+        self.assertEqual(problems, [])
+
+    def test_the_validation_check_rejects_an_unexpected_warning(self) -> None:
+        output = (
+            "Manifest validation succeeded with warnings.\n"
+            "Manifest Warning: The schema header URL does not match the "
+            "expected pattern.\n"
+            "Manifest Warning: The installer switch contains a network "
+            "address.\n"
+        )
+
+        problems = check_winget_validation.collect_problems(
+            output,
+            [OLD_CLIENT_SCHEMA_WARNING],
+        )
+
+        self.assertEqual(len(problems), 1)
+        self.assertIn("network address", problems[0])
+
+    def test_the_validation_check_rejects_an_error(self) -> None:
+        output = (
+            "Manifest validation failed.\n"
+            "Manifest Error: The manifest is invalid.\n"
+        )
+
+        problems = check_winget_validation.collect_problems(output)
+
+        self.assertGreaterEqual(len(problems), 2)
+
+    def test_the_validation_check_rejects_output_without_a_result(self) -> None:
+        # A client that never ran produces no output at all, and that must
+        # not pass by accident.
+        problems = check_winget_validation.collect_problems("")
+
+        self.assertEqual(len(problems), 1)
+
+    def test_the_release_workflow_validates_the_manifests_with_the_checker(
+        self,
+    ) -> None:
+        workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "release.yml")
+
+        self.assertIn("lint/check_winget_validation.py", workflow)
+        self.assertIn("--allow-warning $knownWarning", workflow)
+        self.assertIn("if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }", workflow)
+
+    def test_the_release_workflow_takes_the_tooling_from_the_default_branch(
+        self,
+    ) -> None:
+        # The product is built from the tag, but a tag is a snapshot of the
+        # product and not of the process that publishes it. The checker
+        # therefore comes from the default branch.
+        workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "release.yml")
+
+        self.assertIn("github.event.repository.default_branch", workflow)
+        self.assertIn("path: tooling", workflow)
+        self.assertIn("tooling/lint/check_winget_validation.py", workflow)
+
+    def test_the_validation_check_is_part_of_the_repository_structure(
+        self,
+    ) -> None:
+        structure = read_text(LINT_DIR / "check_structure.py")
+
+        self.assertIn('"lint/check_winget_validation.py"', structure)
 
 
 if __name__ == "__main__":
