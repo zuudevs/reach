@@ -86,12 +86,14 @@ The recording path is the interesting one: Reach asks Windows which process is p
 |---|---|
 | [BUILD.md](BUILD.md) | Prerequisites, presets, build, test, coverage, and benchmark commands |
 | [docs/CI.md](docs/CI.md) | What CI runs, the coverage and benchmark gates, and artifact upload |
+| [docs/RELEASE.md](docs/RELEASE.md) | How a release is published, verified, and submitted to Windows Package Manager |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
 | [PRIVACY.md](PRIVACY.md) | What the CI artifact uploader sends to Google Drive |
 
 ## Status
 
-Reach is at version **0.1.0** and still early: Windows only, minimal interface. Bugs and ideas are welcome in the [issue tracker](https://github.com/zuudevs/reach/issues).
+Reach is at version **0.1.0** and still early: Windows only, minimal interface. The first public release is being prepared, and the release process is documented in [docs/RELEASE.md](docs/RELEASE.md). Bugs and ideas are welcome in the [issue tracker](https://github.com/zuudevs/reach/issues).
 
 ## License
 
-TODO: this repository has no LICENSE file yet. Add one before publishing a release.
+Reach is released under the [MIT License](LICENSE). Copyright (c) 2026 zuudevs.
