@@ -92,10 +92,10 @@ Rilis menerbitkan asset berikut di halaman GitHub Release:
 |---|---|
 | `Reach-<versi>-x64-setup.exe` | Installer Inno Setup. Memasang per-user, membuat shortcut Start Menu, dan mendaftarkan uninstaller. |
 | `Reach-<versi>-x64-portable.zip` | Aplikasi yang sama tanpa installer: folder `bin` dan folder `assets`. Ekstrak lalu jalankan `bin\reach.exe`. |
-| `SHA256SUMS.txt` | SHA-256 dari setiap asset lain, dalam format `sha256sum`. |
-| `winget/zuudevs.Reach.yaml` | Berkas versi Windows Package Manager. |
-| `winget/zuudevs.Reach.locale.en-US.yaml` | Berkas locale Windows Package Manager. |
-| `winget/zuudevs.Reach.installer.yaml` | Berkas installer Windows Package Manager, dengan checksum installer yang sebenarnya. |
+| `SHA256SUMS.txt` | SHA-256 dari setiap asset lain, dalam format `sha256sum`. Unduh semua asset ke satu folder untuk memeriksa semuanya dengan `sha256sum -c SHA256SUMS.txt`. |
+| `zuudevs.Reach.yaml` | Berkas versi Windows Package Manager. |
+| `zuudevs.Reach.locale.en-US.yaml` | Berkas locale Windows Package Manager. |
+| `zuudevs.Reach.installer.yaml` | Berkas installer Windows Package Manager, dengan checksum installer yang sebenarnya. |
 
 Installer dibangun dari tree **hasil install**, jadi payload yang dikirim persis sama dengan tree yang sudah divalidasi integration smoke test: executable, DLL runtime SDL3, serta font dan gambar yang ikut aplikasi.
 
@@ -115,7 +115,7 @@ Nilainya harus sama dengan yang ada di `SHA256SUMS.txt`. Pasang di mesin bersih,
 
 Pengiriman ke Windows Package Manager dilakukan manual. Workflow rilis merender manifest dan menempelkannya ke rilis, jadi tidak ada berkas yang perlu diedit manual.
 
-1. Unduh tiga berkas `winget/` dari rilis dan pertahankan nama berkasnya.
+1. Unduh tiga berkas manifest dari rilis dan pertahankan nama berkasnya.
 2. Validasi dengan client Windows Package Manager:
 
    ```powershell
@@ -165,6 +165,7 @@ Pemberian tanda tangan adalah urusan waktu rilis dan tidak perlu perubahan pada 
 | Gejala | Perbaikan |
 |---|---|
 | Workflow rilis tidak dimulai | *Push* tag tidak memicu workflow CI, atau run CI gagal. Pastikan tag ada di remote: `git ls-remote --tags origin`. Job `resolve-release` mencatat alasan sebuah run tidak layak. |
+| Run workflow rilis berbunyi "Unknown event" dan "Startup failure" | GitHub gagal mengurai trigger `workflow_run`. Trigger itu mencocokkan nama workflow sebagai glob pattern, sehingga `+` pada nama workflow harus ditulis sebagai `\+` di `.github/workflows/release.yml`. Trigger memakai tanda kutip tunggal, karena backslash memulai escape sequence di dalam string YAML berkutip ganda. |
 | Workflow rilis menolak menerbitkan | Tag sudah tidak menunjuk commit yang diukur CI, atau run CI tidak hijau. Hapus dan buat ulang tag hanya kalau tag itu belum pernah terbit. |
 | `winget validate` melaporkan checksum tidak cocok | Manifest dirender sebelum installer dibangun ulang. Render ulang dari asset yang sudah terbit. |
 | `winget validate` melaporkan `ProductCode` tidak dikenal | `AppId` di `packaging/winget/Reach.iss` menamai entri Add or Remove Programs, dan Inno Setup menambahkan `_is1` di belakangnya. `ProductCode` di manifest installer harus memakai nama key lengkap itu, yaitu `zuudevs_Reach_is1`. |

@@ -3,7 +3,11 @@ name: Release Reach
 on:
   workflow_run:
     workflows:
-      - "C++ Build & Test"
+      # The value is a glob pattern, and "+" is a glob metacharacter, so it
+      # has to be escaped. Without the backslashes the trigger fails to
+      # parse and the workflow never starts. Use single quotes: in a YAML
+      # double-quoted string a backslash would start an escape sequence.
+      - 'C\+\+ Build & Test'
     types:
       - completed
 
@@ -35,7 +39,7 @@ jobs:
           Write-Host "The run head branch is '$env:HEAD_BRANCH'."
           Write-Host "The run head commit is '$env:HEAD_SHA'."
 
-          $eligible = $false
+          $eligible = "false"
           $tag = ""
           $version = ""
 
@@ -63,13 +67,13 @@ jobs:
               if ($resolved -eq $env:HEAD_SHA) {
                 $tag = $candidate
                 $version = $tag.Substring(1)
-                $eligible = $true
+                $eligible = "true"
                 break
               }
             }
           }
 
-          if ($eligible) {
+          if ($eligible -eq "true") {
             Write-Host "The run measures release tag '$tag' (version $version)."
           } else {
             Write-Host "The run does not publish a release."
@@ -123,8 +127,16 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup --version=6.7.1 --yes --no-progress --force
-          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe" |
+          $iscc = Get-ChildItem `
+            -Path "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe" `
+            -ErrorAction SilentlyContinue |
             Select-Object -First 1 -ExpandProperty FullName
+          if (-not $iscc) {
+            $iscc = Get-ChildItem `
+              -Path "$env:ProgramFiles\Inno Setup*\ISCC.exe" `
+              -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
           if (-not $iscc) {
             Write-Error "The Inno Setup compiler was not found."
             exit 1
@@ -223,7 +235,6 @@ jobs:
           $releaseDir = "dist/reach-release-x64/release"
           $wingetDir = "dist/reach-release-x64/winget"
           $checksums = Join-Path $releaseDir "SHA256SUMS.txt"
-          $wingetRoot = (Resolve-Path $wingetDir).Path
           $lines = @()
           $files = @(
             Get-ChildItem -Path $releaseDir -File |
@@ -232,15 +243,20 @@ jobs:
           )
           $files += Get-ChildItem -Path $wingetDir -File | Sort-Object Name
           foreach ($file in $files) {
-            $relative = if ($file.DirectoryName -eq $wingetRoot) {
-              "winget/$($file.Name)"
-            } else {
-              $file.Name
-            }
+            # The release assets are flat, so the checksum file names the
+            # files exactly as they are published. A "winget/" prefix would
+            # make "sha256sum -c SHA256SUMS.txt" fail for a user who
+            # downloads every asset into one folder.
             $digest = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            $lines += "$digest  $relative"
+            $lines += "$digest  $($file.Name)"
           }
-          $lines | Set-Content -Path $checksums -Encoding ascii
+          # The checksum file has to use Unix line endings. Set-Content
+          # would write CRLF, and "sha256sum -c" reads the carriage return
+          # as part of the file name and then fails on every entry.
+          [System.IO.File]::WriteAllText(
+            $checksums,
+            ($lines -join "`n") + "`n"
+          )
           Get-Content -Path $checksums
 
       - name: Check the release output policy
