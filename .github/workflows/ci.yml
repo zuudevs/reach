@@ -71,6 +71,9 @@ jobs:
       - name: Validate coverage contract
         run: python lint/validate_coverage_contract.py --contract specs/v1/contracts/coverage-foundation.json
 
+      - name: Validate coverage comparison schema
+        run: python lint/validate_artifacts.py --schema specs/v1/coverage-comparison.schema.json
+
       - name: Check report output policy
         run: python lint/check_artifacts.py --root .
 
@@ -217,14 +220,41 @@ jobs:
     name: coverage-test (reach-coverage-x64)
     runs-on: windows-latest
     steps:
+      - name: Configure git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf true
+
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read coverage baseline reference
+        id: coverage_baseline
+        shell: pwsh
+        run: |
+          $contract = Get-Content "specs/v1/contracts/coverage-foundation.json" -Raw | ConvertFrom-Json
+          "ref=$($contract.comparison.baseline_ref)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Verify coverage baseline reference
+        shell: pwsh
+        run: |
+          $baselineRef = "${{ steps.coverage_baseline.outputs.ref }}"
+          git merge-base --is-ancestor $baselineRef origin/main
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "The recorded coverage baseline '$baselineRef' is not contained in main."
+            exit 1
+          }
 
       - name: Checkout coverage baseline
         uses: actions/checkout@v4
         with:
-          ref: 8fb6b5af3a994350dec9b54729f8110d37ebe4d1
+          ref: ${{ steps.coverage_baseline.outputs.ref }}
           path: baseline
+
+      - name: Exclude the baseline checkout from the candidate tree
+        shell: pwsh
+        run: Add-Content -Path .git/info/exclude -Value "baseline/"
 
       - name: Set up Windows toolchain
         uses: ./.github/actions/setup-windows
@@ -269,7 +299,9 @@ jobs:
         if: always()
         run: |
           python lint/check_artifacts.py --root .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python lint/check_artifacts.py --root . --dist-dir baseline/dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload coverage report
         if: always() && steps.artifact_check.outcome == 'success'

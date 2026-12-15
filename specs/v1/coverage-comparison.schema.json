@@ -46,7 +46,8 @@
         "commit",
         "dataset_checksum",
         "recorded_metrics",
-        "measured_metrics"
+        "measured_metrics",
+        "measured_environment"
       ],
       "properties": {
         "commit": {
@@ -62,16 +63,20 @@
         },
         "measured_metrics": {
           "$ref": "#/$defs/metricSet"
+        },
+        "measured_environment": {
+          "$ref": "#/$defs/environment"
         }
       }
     },
     "candidate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["commit", "dataset_checksum", "metrics"],
+      "required": ["commit", "dataset_checksum", "metrics", "environment"],
       "properties": {
         "commit": {
-          "type": ["string", "null"]
+          "type": ["string", "null"],
+          "minLength": 1
         },
         "dataset_checksum": {
           "type": "string",
@@ -79,10 +84,16 @@
         },
         "metrics": {
           "$ref": "#/$defs/metricSet"
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
         }
       }
     },
     "delta": {
+      "$ref": "#/$defs/deltaSet"
+    },
+    "delta_vs_measured_baseline": {
       "$ref": "#/$defs/deltaSet"
     },
     "minimums": {
@@ -105,7 +116,8 @@
             "enum": ["passed", "failed"]
           },
           "detail": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           }
         }
       }
@@ -119,6 +131,25 @@
     }
   },
   "$defs": {
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preset", "architecture", "compiler"],
+      "properties": {
+        "preset": {
+          "type": "string",
+          "minLength": 1
+        },
+        "architecture": {
+          "type": "string",
+          "minLength": 1
+        },
+        "compiler": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "metric": {
       "type": "object",
       "additionalProperties": false,

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any, Sequence
@@ -15,13 +16,25 @@ class CoverageContractError(RuntimeError):
 	"""Raised when a contract or coverage report violates the contract."""
 
 
+MAX_COMPARISON_TOLERANCE = 0.1
+
+
 def load_json(path: Path) -> Any:
 	try:
-		return json.loads(path.read_text(encoding="utf-8"))
+		return json.loads(
+			path.read_text(encoding="utf-8"),
+			parse_constant=_reject_json_constant,
+		)
 	except OSError as error:
 		raise CoverageContractError(f"cannot read JSON file '{path}': {error}") from error
 	except json.JSONDecodeError as error:
 		raise CoverageContractError(f"invalid JSON in '{path}': {error}") from error
+
+
+def _reject_json_constant(value: str) -> Any:
+	raise CoverageContractError(
+		f"JSON file contains the non-finite constant '{value}'"
+	)
 
 
 def require_mapping(value: Any, description: str) -> dict[str, Any]:
@@ -66,7 +79,15 @@ def is_sha256_digest(value: str) -> bool:
 	return all(character in "0123456789abcdefABCDEF" for character in value)
 
 
-def validate_baseline_metrics(value: Any, description: str) -> dict[str, Any]:
+def is_git_commit_id(value: str) -> bool:
+	if len(value) != 40:
+		return False
+	return all(character in "0123456789abcdefABCDEF" for character in value)
+
+
+def validate_metric_set(value: Any, description: str) -> dict[str, Any]:
+	"""Validate a line/function/region metric set and its internal consistency."""
+
 	metrics = require_mapping(value, description)
 	if set(metrics) != {"line", "function", "region"}:
 		raise CoverageContractError(
@@ -78,15 +99,26 @@ def validate_baseline_metrics(value: Any, description: str) -> dict[str, Any]:
 		total = metric.get("total")
 		percent = metric.get("percent")
 		if isinstance(covered, bool) or not isinstance(covered, int) or covered < 0:
-			raise CoverageContractError(f"{description}.{name}.covered must be a non-negative integer")
+			raise CoverageContractError(
+				f"{description}.{name}.covered must be a non-negative integer"
+			)
 		if isinstance(total, bool) or not isinstance(total, int) or total < 0:
-			raise CoverageContractError(f"{description}.{name}.total must be a non-negative integer")
+			raise CoverageContractError(
+				f"{description}.{name}.total must be a non-negative integer"
+			)
 		if covered > total:
 			raise CoverageContractError(f"{description}.{name} covered count exceeds its total")
 		if isinstance(percent, bool) or not isinstance(percent, (int, float)):
 			raise CoverageContractError(f"{description}.{name}.percent must be a number")
-		if not 0 <= percent <= 100:
-			raise CoverageContractError(f"{description}.{name}.percent must be between 0 and 100")
+		if not math.isfinite(float(percent)) or not 0 <= percent <= 100:
+			raise CoverageContractError(
+				f"{description}.{name}.percent must be a finite number between 0 and 100"
+			)
+		expected_percent = round(covered / total * 100.0, 6) if total else 0.0
+		if abs(float(percent) - expected_percent) > 1e-6:
+			raise CoverageContractError(
+				f"{description}.{name}.percent does not match its covered and total counts"
+			)
 	return metrics
 
 
@@ -112,7 +144,13 @@ def validate_contract(contract: dict[str, Any]) -> None:
 			)
 
 	baseline = require_mapping(contract.get("baseline"), "contract baseline")
-	require_non_empty_string(baseline.get("commit"), "contract baseline commit")
+	baseline_commit = require_non_empty_string(
+		baseline.get("commit"), "contract baseline commit"
+	)
+	if not is_git_commit_id(baseline_commit):
+		raise CoverageContractError(
+			"contract baseline commit must be a 40-character git commit id"
+		)
 	require_non_empty_string(baseline.get("policy"), "contract baseline policy")
 	baseline_checksum = require_non_empty_string(
 		baseline.get("dataset_checksum"), "contract baseline dataset checksum"
@@ -121,7 +159,9 @@ def validate_contract(contract: dict[str, Any]) -> None:
 		raise CoverageContractError(
 			"contract baseline dataset checksum must be a sha256 hex digest"
 		)
-	validate_baseline_metrics(baseline.get("metrics"), "contract baseline metrics")
+	baseline_metrics = validate_metric_set(
+		baseline.get("metrics"), "contract baseline metrics"
+	)
 
 	candidate = require_mapping(contract.get("candidate"), "contract candidate")
 	require_non_empty_string(candidate.get("policy"), "contract candidate policy")
@@ -231,9 +271,14 @@ def validate_contract(contract: dict[str, Any]) -> None:
 		raise CoverageContractError(
 			"contract comparison tolerance must be a number"
 		)
-	if tolerance < 0:
+	if not math.isfinite(float(tolerance)) or tolerance < 0:
 		raise CoverageContractError(
-			"contract comparison tolerance must not be negative"
+			"contract comparison tolerance must be a finite non-negative number"
+		)
+	if tolerance > MAX_COMPARISON_TOLERANCE:
+		raise CoverageContractError(
+			"contract comparison tolerance must not exceed "
+			f"{MAX_COMPARISON_TOLERANCE} percentage points"
 		)
 	require_string_list(comparison.get("requirements"), "contract comparison requirements")
 	require_string_list(
@@ -250,6 +295,27 @@ def validate_contract(contract: dict[str, Any]) -> None:
 				gate_artifacts.get(field),
 				f"contract artifacts for gate '{gate_name}' {field}",
 			)
+
+	for gate_value in gates:
+		gate = require_mapping(gate_value, "contract gate")
+		name = gate["name"]
+		if gate["mode"] != "enforced":
+			raise CoverageContractError(
+				f"contract gate '{name}' must be enforced when a comparison block is present"
+			)
+		minimums = gate["minimums"]
+		for metric_name, recorded_metric in baseline_metrics.items():
+			minimum = minimums[metric_name]
+			expected_minimum = round(
+				float(recorded_metric["percent"]) - float(tolerance),
+				6,
+			)
+			if abs(float(minimum) - expected_minimum) > 1e-6:
+				raise CoverageContractError(
+					f"contract gate '{name}' minimum for '{metric_name}' must equal the "
+					"recorded baseline percent minus the comparison tolerance "
+					f"({expected_minimum:.6f})"
+				)
 
 
 def validate_report(contract: dict[str, Any], report: dict[str, Any]) -> None:
@@ -338,7 +404,7 @@ def validate_report(contract: dict[str, Any], report: dict[str, Any]) -> None:
 			"coverage report baseline commit does not match the contract"
 		)
 
-	summary = require_mapping(report.get("summary"), "coverage report summary")
+	summary = validate_metric_set(report.get("summary"), "coverage report summary")
 	observed = require_mapping(gate.get("observed"), "coverage report gate observed metrics")
 	if observed != summary:
 		raise CoverageContractError(
@@ -354,10 +420,10 @@ def validate_report(contract: dict[str, Any], report: dict[str, Any]) -> None:
 				raise CoverageContractError(
 					f"coverage {metric_name} percent must be a number"
 				)
-			if percent + 1e-9 < minimum:
+			if float(percent) + 1e-9 < float(minimum):
 				raise CoverageContractError(
-					f"coverage {metric_name} coverage {percent:.4f}% is below "
-					f"the required {minimum:.4f}%"
+					f"coverage {metric_name} coverage {float(percent):.4f}% is below "
+					f"the required {float(minimum):.4f}%"
 				)
 
 	expected_status = "passed"

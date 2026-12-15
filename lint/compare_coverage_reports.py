@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +14,7 @@ from typing import Any, Sequence
 
 sys.dont_write_bytecode = True
 
+import run_coverage_report  # noqa: E402
 import validate_artifacts  # noqa: E402
 import validate_coverage_contract  # noqa: E402
 
@@ -30,9 +32,18 @@ def default_repository_root() -> Path:
 	return Path(__file__).resolve().parents[1]
 
 
+def _reject_json_constant(value: str) -> Any:
+	raise CoverageComparisonError(
+		f"JSON file contains the non-finite constant '{value}'"
+	)
+
+
 def load_json(path: Path) -> Any:
 	try:
-		return json.loads(path.read_text(encoding="utf-8"))
+		return json.loads(
+			path.read_text(encoding="utf-8"),
+			parse_constant=_reject_json_constant,
+		)
 	except OSError as error:
 		raise CoverageComparisonError(f"cannot read JSON file '{path}': {error}") from error
 	except json.JSONDecodeError as error:
@@ -50,12 +61,74 @@ def report_metrics(report: dict[str, Any]) -> dict[str, dict[str, Any]]:
 			raise CoverageComparisonError(
 				f"coverage report is missing the '{metric_name}' metric"
 			)
+		covered = metric.get("covered")
+		total = metric.get("total")
+		percent = metric.get("percent")
+		if isinstance(covered, bool) or not isinstance(covered, int) or covered < 0:
+			raise CoverageComparisonError(
+				f"coverage report '{metric_name}' covered count must be a non-negative integer"
+			)
+		if isinstance(total, bool) or not isinstance(total, int) or total < 0:
+			raise CoverageComparisonError(
+				f"coverage report '{metric_name}' total count must be a non-negative integer"
+			)
+		if covered > total:
+			raise CoverageComparisonError(
+				f"coverage report '{metric_name}' covered count exceeds its total"
+			)
+		if isinstance(percent, bool) or not isinstance(percent, (int, float)):
+			raise CoverageComparisonError(
+				f"coverage report '{metric_name}' percent must be a number"
+			)
+		if not math.isfinite(float(percent)) or not 0 <= percent <= 100:
+			raise CoverageComparisonError(
+				f"coverage report '{metric_name}' percent must be a finite number "
+				"between 0 and 100"
+			)
 		metrics[metric_name] = {
-			"covered": int(metric["covered"]),
-			"total": int(metric["total"]),
-			"percent": float(metric["percent"]),
+			"covered": covered,
+			"total": total,
+			"percent": float(percent),
 		}
 	return metrics
+
+
+def report_environment(report: dict[str, Any]) -> dict[str, str]:
+	environment: dict[str, str] = {}
+	for field in ("preset", "architecture", "compiler"):
+		value = report.get(field)
+		if not isinstance(value, str) or not value.strip():
+			raise CoverageComparisonError(
+				f"coverage report {field} must be a non-empty string"
+			)
+		environment[field] = value
+	return environment
+
+
+def report_summary_matches_files(report: dict[str, Any]) -> bool:
+	"""Check that the reported summary is the aggregate of the reported files."""
+
+	files = report.get("files")
+	if not isinstance(files, list) or not files:
+		return False
+	try:
+		recomputed = run_coverage_report.summarize_files(files)
+	except (RuntimeError, KeyError, TypeError, ValueError):
+		return False
+	summary = report.get("summary")
+	if not isinstance(summary, dict):
+		return False
+	for metric_name in METRIC_NAMES:
+		metric = summary.get(metric_name)
+		if not isinstance(metric, dict):
+			return False
+		expected = recomputed[metric_name]
+		for field in ("covered", "total"):
+			if metric.get(field) != expected[field]:
+				return False
+		if abs(float(metric.get("percent", -1)) - float(expected["percent"])) > 1e-6:
+			return False
+	return True
 
 
 def contract_gate(contract: dict[str, Any]) -> dict[str, Any]:
@@ -68,7 +141,21 @@ def contract_gate(contract: dict[str, Any]) -> dict[str, Any]:
 		raise CoverageComparisonError(
 			f"measurement contract must define exactly one '{GATE_NAME}' gate"
 		)
-	return matching_gates[0]
+	gate = matching_gates[0]
+	if gate.get("mode") != "enforced":
+		raise CoverageComparisonError(
+			"the coverage comparison requires an enforced coverage gate"
+		)
+	minimums = gate.get("minimums")
+	if not isinstance(minimums, dict):
+		raise CoverageComparisonError("the coverage comparison requires gate minimums")
+	for metric_name in METRIC_NAMES:
+		minimum = minimums.get(metric_name)
+		if isinstance(minimum, bool) or not isinstance(minimum, (int, float)):
+			raise CoverageComparisonError(
+				f"the coverage comparison requires a numeric '{metric_name}' minimum"
+			)
+	return gate
 
 
 def build_checks(
@@ -118,6 +205,24 @@ def build_checks(
 		}
 	)
 	failures.extend(candidate_failures)
+
+	summary_failures: list[str] = []
+	if not report_summary_matches_files(candidate_report):
+		summary_failures.append(
+			"the candidate report summary does not match the aggregate of its files"
+		)
+	checks.append(
+		{
+			"name": "candidate_summary_consistency",
+			"status": "failed" if summary_failures else "passed",
+			"detail": (
+				"; ".join(summary_failures)
+				if summary_failures
+				else "the candidate report summary matches the aggregate of its files"
+			),
+		}
+	)
+	failures.extend(summary_failures)
 
 	minimums = contract_gate(contract)["minimums"]
 	floor_failures: list[str] = []
@@ -212,10 +317,16 @@ def build_comparison(
 		)
 		for metric_name in METRIC_NAMES
 	}
-	minimums = {
-		metric_name: (
-			None if minimum is None else float(minimum)
+	delta_vs_measured_baseline = {
+		metric_name: round(
+			candidate_metrics[metric_name]["percent"]
+			- measured_baseline_metrics[metric_name]["percent"],
+			6,
 		)
+		for metric_name in METRIC_NAMES
+	}
+	minimums = {
+		metric_name: float(minimum)
 		for metric_name, minimum in contract_gate(contract)["minimums"].items()
 	}
 
@@ -237,13 +348,16 @@ def build_comparison(
 				for metric_name in METRIC_NAMES
 			},
 			"measured_metrics": measured_baseline_metrics,
+			"measured_environment": report_environment(baseline_report),
 		},
 		"candidate": {
 			"commit": candidate_commit,
 			"dataset_checksum": candidate_report.get("dataset_checksum"),
 			"metrics": candidate_metrics,
+			"environment": report_environment(candidate_report),
 		},
 		"delta": delta,
+		"delta_vs_measured_baseline": delta_vs_measured_baseline,
 		"minimums": minimums,
 		"checks": checks,
 		"failure_reasons": failures,
@@ -300,12 +414,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 			candidate_report,
 			args.candidate_commit,
 		)
+		validate_artifacts.validate_artifact(
+			args.schema,
+			comparison,
+			f"comparison artifact '{args.output}'",
+		)
 		args.output.parent.mkdir(parents=True, exist_ok=True)
 		args.output.write_text(
 			json.dumps(comparison, indent=2, ensure_ascii=False) + "\n",
 			encoding="utf-8",
 		)
-		validate_artifacts.validate(args.schema, args.output)
 	except (RuntimeError, OSError) as error:
 		print(f"coverage comparison failed: {error}", file=sys.stderr)
 		return 1
