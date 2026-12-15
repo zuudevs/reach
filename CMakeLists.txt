@@ -1,4 +1,10 @@
 cmake_minimum_required(VERSION 4.4.4)
+
+# Reach copies the runtime libraries of every executable next to it with its
+# own post-build step. The vcpkg applocal step would copy the same files a
+# second time, and its copy cannot be retried when a file scanner holds a
+# transient lock on the destination.
+set(VCPKG_APPLOCAL_DEPS OFF CACHE BOOL "Copy the runtime dependencies next to each executable")
 project(
 	reach
 	VERSION 0.1.0
@@ -19,6 +25,7 @@ file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/.temp" TEMP_DIR)
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleClangFormat.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleClangTidy.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleLint.cmake")
+include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleRuntimeCopy.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleSanitizers.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleCoverage.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/Options.cmake")

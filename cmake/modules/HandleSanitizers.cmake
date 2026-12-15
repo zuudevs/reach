@@ -1,3 +1,7 @@
+include_guard(GLOBAL)
+
+include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleRuntimeCopy.cmake")
+
 function(reach_enable_sanitizers target_name)
 	if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 		message(FATAL_ERROR "Reach sanitizers require Clang")
@@ -51,9 +55,10 @@ function(reach_enable_sanitizers target_name)
 	)
 
 	add_custom_command(TARGET "${target_name}" POST_BUILD
-		COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-			"${REACH_ASAN_RUNTIME_DLL}"
-			"$<TARGET_FILE_DIR:${target_name}>"
+		COMMAND "${CMAKE_COMMAND}"
+			"-DDESTINATION=$<TARGET_FILE_DIR:${target_name}>"
+			"-DFILES=${REACH_ASAN_RUNTIME_DLL}"
+			-P "${REACH_RUNTIME_COPY_SCRIPT}"
 		COMMENT "Copying the Clang AddressSanitizer runtime"
 		VERBATIM
 	)

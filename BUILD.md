@@ -121,6 +121,8 @@ dist/reach-release-x64/
   assets/  fonts/*.ttf and images/materials.svg
 ```
 
+Reach copies the runtime libraries of every executable next to it after the link. The copy is retried because anti-virus software and the Windows search indexer can hold a transient lock on a freshly written file.
+
 Reach resolves `../assets/...` relative to the current working directory, so start it from `bin`:
 
 ```powershell
@@ -163,4 +165,5 @@ Coverage measurement is x64-only in v1: `reach-coverage-x86` is not a preset acc
 | vcpkg cannot install a dependency | Bootstrap vcpkg with `bootstrap-vcpkg.bat` and check network access; vcpkg builds missing ports from source. |
 | `reach.exe` cannot find `../assets/images/materials.svg` | Start the app from `dist/<preset>/bin`, not from the build folder. |
 | `SDL3.dll` is missing | Use the installed tree in `dist/<preset>/bin`, which contains the runtime DLLs. |
+| The build fails while copying a runtime DLL | The copy is retried ten times. Delete `build/<preset>` and build again if the lock does not clear. |
 | Stale CMake cache after changing the toolchain | Delete `build/<preset>` and configure again. |

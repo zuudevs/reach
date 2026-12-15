@@ -39,6 +39,8 @@ REQUIRED_FILES = (
 	"specs/v1/coverage-comparison.schema.json",
 	"specs/v1/contracts/coverage-foundation.json",
 	"cmake/modules/HandleCoverage.cmake",
+	"cmake/modules/HandleRuntimeCopy.cmake",
+	"cmake/scripts/CopyRuntimeDlls.cmake",
 	"lint/run_test_report.py",
 	"lint/validate_test_contract.py",
 	"lint/run_coverage_report.py",
@@ -47,6 +49,7 @@ REQUIRED_FILES = (
 	"lint/check_links.py",
 	"scripts/artifact-to-gdrive.py",
 	"tests/unit/coverage_tools_test.py",
+	"tests/unit/runtime_copy_test.cmake",
 	"tests/unit/CMakeLists.txt",
 	"tests/integration/CMakeLists.txt",
 )
