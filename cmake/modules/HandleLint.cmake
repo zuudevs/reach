@@ -1,6 +1,10 @@
 set(_reach_lint_dir "${CMAKE_SOURCE_DIR}/lint")
 set(_reach_test_schema "${CMAKE_SOURCE_DIR}/specs/v1/test.schema.json")
 set(_reach_test_contract "${CMAKE_SOURCE_DIR}/specs/v1/contracts/test-foundation.json")
+set(_reach_coverage_schema "${CMAKE_SOURCE_DIR}/specs/v1/coverage.schema.json")
+set(_reach_coverage_contract
+	"${CMAKE_SOURCE_DIR}/specs/v1/contracts/coverage-foundation.json"
+)
 
 add_custom_target(lint-version
 	COMMAND
@@ -42,6 +46,26 @@ add_custom_target(lint-contract
 	VERBATIM
 )
 
+add_custom_target(lint-coverage-schema
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/validate_artifacts.py"
+		--schema "${_reach_coverage_schema}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Validating the coverage result schema"
+	VERBATIM
+)
+
+add_custom_target(lint-coverage-contract
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/validate_coverage_contract.py"
+		--contract "${_reach_coverage_contract}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Validating the coverage measurement contract"
+	VERBATIM
+)
+
 add_custom_target(lint-artifacts
 	COMMAND
 		"${Python3_EXECUTABLE}"
@@ -58,5 +82,7 @@ add_custom_target(lint
 		lint-structure
 		lint-schema
 		lint-contract
+		lint-coverage-schema
+		lint-coverage-contract
 		lint-artifacts
 )

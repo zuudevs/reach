@@ -1,12 +1,14 @@
 # Reach CI Artifact Uploader Privacy Policy
 
-_Last updated: December 14, 2026_
+_Last updated: December 15, 2026_
 
-The **Reach CI Artifact Uploader** uploads CI test reports and sanitizer reports from GitHub Actions to the Google Drive folder configured by the Reach repository owner.
+The **Reach CI Artifact Uploader** uploads CI test reports, sanitizer reports, and source-coverage reports from GitHub Actions to the Google Drive folder configured by the Reach repository owner.
 
 ## Google Drive data
 
 The uploader uses the Google Drive `drive.file` permission. It can access only the configured destination folder and files or folders created by this uploader. The uploaded data consists of the CI reports selected by the repository's GitHub Actions workflow.
+
+The source-coverage upload contains JSON and LCOV coverage summaries, JUnit test results, and LLVM raw profiles. Raw profiles can contain absolute build-machine paths and source or function identifiers; they do not contain repository secrets.
 
 The OAuth refresh credential is stored only as an encrypted GitHub Actions repository secret. The workflow does not write it to logs, artifacts, source files, or the Google Drive destination.
 

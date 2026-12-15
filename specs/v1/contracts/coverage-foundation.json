@@ -1,0 +1,95 @@
+{
+  "schema_version": "v1.0.0",
+  "contract_id": "reach-coverage-foundation-v1",
+  "topic": "source-coverage",
+  "measurement_kind": "coverage",
+  "objective": "Measure line, function, and region coverage across all Reach production code using the registered unit-test suite. Production code not exercised by that suite remains in the denominator at zero coverage.",
+  "metric": {
+    "name": "line_coverage",
+    "unit": "percent"
+  },
+  "dataset": {
+    "name": "Reach production source and registered C++ unit-test coverage inputs",
+    "checksum": "sha256 over each scoped file's repository-relative path and bytes; the follow-up baseline contract pins the established value",
+    "scope": [
+      "app/src/**/*.cpp",
+      "app/src/**/*.hpp",
+      "app/include/**/*.cpp",
+      "app/include/**/*.hpp",
+      "tests/unit/**/*.cpp",
+      "tests/unit/**/*.hpp",
+      "tests/unit/CMakeLists.txt"
+    ],
+    "source_scope": [
+      "app/src",
+      "app/include"
+    ]
+  },
+  "baseline": {
+    "commit": "pending-foundation-merge",
+    "policy": "The merge commit of the coverage-foundation change establishes the instrumented baseline. Its exact commit and measured metrics must be recorded in a follow-up contract update before a numeric gate is enforced."
+  },
+  "candidate": {
+    "policy": "The candidate must use the same coverage preset, compiler, source scope, and test suite as the recorded baseline and must not reduce the recorded coverage metrics."
+  },
+  "environment": {
+    "presets": [
+      "reach-coverage-x64"
+    ],
+    "build_types": [
+      "Debug"
+    ],
+    "compiler": {
+      "id": "Clang",
+      "version_prefix": "23.1."
+    },
+    "architectures": [
+      "x64"
+    ],
+    "flags": [
+      "-fprofile-instr-generate",
+      "-fcoverage-mapping"
+    ],
+    "cache_state": "Warm dependency restore is allowed; each measured test starts from a clean process and an empty raw-profile directory."
+  },
+  "protocol": {
+    "warm_up": "Not applicable; source coverage is deterministic and is not a timing measurement.",
+    "repetitions": 1,
+    "duration": "Not applicable; source coverage is deterministic and is not a timing measurement.",
+    "cache_assumption": "Dependency binaries may be restored from the CI cache; no application state or raw coverage profile is reused between baseline and candidate measurements."
+  },
+  "noise_band": "Not applicable; the metric is deterministic for the pinned compiler, preset, source scope, and test suite.",
+  "minimum_meaningful_delta": "0.01 percentage points; any larger increase or decrease is meaningful.",
+  "secondary_regression_limits": [
+    "Function coverage must not decrease from the recorded baseline.",
+    "Region coverage must not decrease from the recorded baseline.",
+    "All registered unit tests must pass.",
+    "No binary file may be present in the coverage output directory."
+  ],
+  "gates": [
+    {
+      "name": "coverage",
+      "mode": "baseline_establishment",
+      "presets": [
+        "reach-coverage-x64"
+      ],
+      "command": "cmake --build build/reach-coverage-x64 --target coverage-test-report",
+      "minimums": {
+        "line": null,
+        "function": null,
+        "region": null
+      },
+      "requirement": "The coverage report, LCOV data, JUnit output, and raw LLVM profiles are generated and schema-valid. Numeric minimums are established from this baseline in a follow-up contract update."
+    }
+  ],
+  "artifacts": {
+    "coverage": {
+      "coverage_report": "dist/<preset>/coverage/coverage-report.json",
+      "lcov": "dist/<preset>/coverage/coverage.lcov",
+      "junit_xml": "dist/<preset>/coverage/ctest-junit.xml",
+      "raw_profile_glob": "dist/<preset>/coverage/raw/*.profraw",
+      "intermediate_profdata": "build/<preset>/coverage/coverage.profdata"
+    }
+  },
+  "result_schema": "specs/v1/coverage.schema.json"
+}

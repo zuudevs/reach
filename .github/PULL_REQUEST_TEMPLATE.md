@@ -49,6 +49,17 @@ replace the sections below with: N/A - no measurement performed
 |---|---:|---:|---:|---|
 | | | | | |
 
+### LLVM source coverage
+
+- Contract path and ID:
+- Baseline commit:
+- Candidate commit:
+- Preset, compiler, and architecture:
+- Source scope and dataset checksum:
+- Line, function, and region coverage:
+- Baseline and candidate delta:
+- Verdict:
+
 ### AMDuProf profiling
 
 - AMDuProf version:
