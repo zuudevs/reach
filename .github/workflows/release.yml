@@ -39,7 +39,7 @@ jobs:
           Write-Host "The run head branch is '$env:HEAD_BRANCH'."
           Write-Host "The run head commit is '$env:HEAD_SHA'."
 
-          $eligible = $false
+          $eligible = "false"
           $tag = ""
           $version = ""
 
@@ -67,13 +67,13 @@ jobs:
               if ($resolved -eq $env:HEAD_SHA) {
                 $tag = $candidate
                 $version = $tag.Substring(1)
-                $eligible = $true
+                $eligible = "true"
                 break
               }
             }
           }
 
-          if ($eligible) {
+          if ($eligible -eq "true") {
             Write-Host "The run measures release tag '$tag' (version $version)."
           } else {
             Write-Host "The run does not publish a release."
@@ -127,8 +127,16 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup --version=6.7.1 --yes --no-progress --force
-          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe" |
+          $iscc = Get-ChildItem `
+            -Path "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe" `
+            -ErrorAction SilentlyContinue |
             Select-Object -First 1 -ExpandProperty FullName
+          if (-not $iscc) {
+            $iscc = Get-ChildItem `
+              -Path "$env:ProgramFiles\Inno Setup*\ISCC.exe" `
+              -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
           if (-not $iscc) {
             Write-Error "The Inno Setup compiler was not found."
             exit 1
