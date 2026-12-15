@@ -61,6 +61,8 @@ REQUIRED_FILES = (
 	"lint/compare_benchmark_reports.py",
 	"lint/collect_host_telemetry.py",
 	"lint/check_links.py",
+	"lint/render_winget_manifest.py",
+	"lint/extract_release_notes.py",
 	"scripts/artifact-to-gdrive.py",
 	"packaging/winget/Reach.iss",
 	"packaging/winget/generate_installer_icon.py",

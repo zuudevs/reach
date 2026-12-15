@@ -1,0 +1,278 @@
+name: Release Reach
+
+on:
+  workflow_run:
+    workflows:
+      - "C++ Build & Test"
+    types:
+      - completed
+
+permissions:
+  contents: write
+
+jobs:
+  resolve-release:
+    name: resolve-release
+    runs-on: windows-latest
+    outputs:
+      eligible: ${{ steps.resolve.outputs.eligible }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Inspect the triggering run
+        id: resolve
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          Write-Host "The triggering run concluded with '$env:RUN_CONCLUSION'."
+          Write-Host "The triggering event was '$env:RUN_EVENT'."
+          Write-Host "The run head branch is '$env:HEAD_BRANCH'."
+          Write-Host "The run head commit is '$env:HEAD_SHA'."
+
+          $eligible = $false
+          $tag = ""
+          $version = ""
+
+          if ($env:RUN_CONCLUSION -eq "success" -and $env:RUN_EVENT -eq "push") {
+            # A push of a tag reports the tag name as the head branch. The
+            # fallback below resolves the tag through the API, so a release
+            # does not depend on that field alone.
+            $candidates = @()
+            if ($env:HEAD_BRANCH -match '^v\d+\.\d+\.\d+$') {
+              $candidates += $env:HEAD_BRANCH
+            }
+
+            $tags = gh api "repos/$env:GITHUB_REPOSITORY/tags?per_page=100" --paginate `
+              --jq '.[] | "\(.name) \(.commit.sha)"'
+            foreach ($entry in $tags) {
+              $name, $sha = $entry -split " ", 2
+              if ($sha -eq $env:HEAD_SHA -and $name -match '^v\d+\.\d+\.\d+$') {
+                $candidates += $name
+              }
+            }
+
+            foreach ($candidate in ($candidates | Select-Object -Unique)) {
+              $resolved = (gh api "repos/$env:GITHUB_REPOSITORY/commits/$candidate" `
+                --jq ".sha").Trim()
+              if ($resolved -eq $env:HEAD_SHA) {
+                $tag = $candidate
+                $version = $tag.Substring(1)
+                $eligible = $true
+                break
+              }
+            }
+          }
+
+          if ($eligible) {
+            Write-Host "The run measures release tag '$tag' (version $version)."
+          } else {
+            Write-Host "The run does not publish a release."
+          }
+
+          "eligible=$eligible" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "sha=$env:HEAD_SHA" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+  build-release:
+    name: build-release
+    needs:
+      - resolve-release
+    if: ${{ needs.resolve-release.outputs.eligible == 'true' }}
+    runs-on: windows-latest
+    steps:
+      - name: Checkout the tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.resolve-release.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Verify the tag still points at the measured commit
+        shell: pwsh
+        env:
+          TAG: ${{ needs.resolve-release.outputs.tag }}
+          SHA: ${{ needs.resolve-release.outputs.sha }}
+        run: |
+          $resolved = git rev-list -n 1 $env:TAG
+          if ($resolved -ne $env:SHA) {
+            Write-Error "The tag '$env:TAG' points at '$resolved', but CI measured '$env:SHA'."
+            exit 1
+          }
+
+      - name: Verify the tag is annotated
+        shell: pwsh
+        env:
+          TAG: ${{ needs.resolve-release.outputs.tag }}
+        run: |
+          $type = git cat-file -t $env:TAG
+          if ($type -ne "tag") {
+            Write-Error "The tag '$env:TAG' is a '$type' reference, not an annotated tag."
+            exit 1
+          }
+
+      - name: Set up Windows toolchain
+        uses: ./.github/actions/setup-windows
+
+      - name: Setup Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --version=6.7.1 --yes --no-progress --force
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe" |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $iscc) {
+            Write-Error "The Inno Setup compiler was not found."
+            exit 1
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "ISCC=$iscc"
+
+      - name: Check the project version
+        run: python lint/check_version.py --root .
+
+      - name: Verify the tag version matches the project version
+        shell: pwsh
+        env:
+          TAG: ${{ needs.resolve-release.outputs.tag }}
+          VERSION: ${{ needs.resolve-release.outputs.version }}
+        run: |
+          if ("v$env:VERSION" -ne $env:TAG) {
+            Write-Error "The tag '$env:TAG' does not match the version '$env:VERSION'."
+            exit 1
+          }
+
+      - name: Configure CMake
+        run: cmake --preset reach-release-x64
+
+      - name: Build the release
+        run: cmake --build build/reach-release-x64
+
+      - name: Run the installed application smoke test
+        run: cmake --build build/reach-release-x64 --target integration-test-report
+
+      - name: Generate the installer icon
+        run: >-
+          python packaging/winget/generate_installer_icon.py
+          --root .
+          --output build/reach-release-x64/packaging/reach.ico
+
+      - name: Build the installer
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.resolve-release.outputs.version }}
+        run: |
+          & $env:ISCC "packaging/winget/Reach.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installer = "dist/reach-release-x64/release/Reach-$env:VERSION-x64-setup.exe"
+          if (-not (Test-Path $installer)) {
+            Write-Error "The installer '$installer' was not produced."
+            exit 1
+          }
+
+      - name: Build the portable archive
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.resolve-release.outputs.version }}
+        run: |
+          $staging = Join-Path $env:RUNNER_TEMP "reach-portable"
+          Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $staging | Out-Null
+          Copy-Item -Path "dist/reach-release-x64/bin" -Destination $staging -Recurse -Force
+          Copy-Item -Path "dist/reach-release-x64/assets" -Destination $staging -Recurse -Force
+          $archive = "dist/reach-release-x64/release/Reach-$env:VERSION-x64-portable.zip"
+          Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $archive -Force
+          Remove-Item -LiteralPath $staging -Recurse -Force
+
+      - name: Render the Windows Package Manager manifests
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.resolve-release.outputs.version }}
+        run: |
+          python lint/render_winget_manifest.py `
+            --root . `
+            --output-dir dist/reach-release-x64/winget `
+            --installer "dist/reach-release-x64/release/Reach-$env:VERSION-x64-setup.exe" `
+            --version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate the rendered Windows Package Manager manifests
+        shell: pwsh
+        run: |
+          winget --version
+          winget validate --manifest dist/reach-release-x64/winget --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Extract the release notes
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.resolve-release.outputs.version }}
+        run: |
+          python lint/extract_release_notes.py `
+            --root . `
+            --version $env:VERSION `
+            --output dist/reach-release-x64/release-notes.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compute the checksums
+        shell: pwsh
+        run: |
+          $releaseDir = "dist/reach-release-x64/release"
+          $wingetDir = "dist/reach-release-x64/winget"
+          $checksums = Join-Path $releaseDir "SHA256SUMS.txt"
+          $wingetRoot = (Resolve-Path $wingetDir).Path
+          $lines = @()
+          $files = @(
+            Get-ChildItem -Path $releaseDir -File |
+              Where-Object { $_.Name -ne "SHA256SUMS.txt" } |
+              Sort-Object Name
+          )
+          $files += Get-ChildItem -Path $wingetDir -File | Sort-Object Name
+          foreach ($file in $files) {
+            $relative = if ($file.DirectoryName -eq $wingetRoot) {
+              "winget/$($file.Name)"
+            } else {
+              $file.Name
+            }
+            $digest = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "$digest  $relative"
+          }
+          $lines | Set-Content -Path $checksums -Encoding ascii
+          Get-Content -Path $checksums
+
+      - name: Check the release output policy
+        run: python lint/check_artifacts.py --root .
+
+      - name: Publish the GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve-release.outputs.tag }}
+          VERSION: ${{ needs.resolve-release.outputs.version }}
+        run: |
+          $notes = Get-Content "dist/reach-release-x64/release-notes.md" -Raw
+          $body = @(
+            "Reach $env:VERSION is published."
+            ""
+            'The installer is **not code-signed**, so Windows SmartScreen shows an "unrecognised publisher" warning the first time it runs. The published checksums verify the download.'
+            ""
+            'The Windows Package Manager package identifier is `zuudevs.Reach`.'
+            ""
+            "## Release notes"
+            ""
+            $notes
+          ) -join [Environment]::NewLine
+          $body | Set-Content -Path "dist/reach-release-x64/release-body.md" -Encoding utf8
+          gh release create $env:TAG `
+            "dist/reach-release-x64/release/Reach-$env:VERSION-x64-setup.exe" `
+            "dist/reach-release-x64/release/Reach-$env:VERSION-x64-portable.zip" `
+            "dist/reach-release-x64/release/SHA256SUMS.txt" `
+            "dist/reach-release-x64/winget/zuudevs.Reach.yaml" `
+            "dist/reach-release-x64/winget/zuudevs.Reach.locale.en-US.yaml" `
+            "dist/reach-release-x64/winget/zuudevs.Reach.installer.yaml" `
+            --title "Reach $env:VERSION" `
+            --notes-file "dist/reach-release-x64/release-body.md" `
+            --verify-tag

@@ -15,22 +15,23 @@ Rilis hanya boleh diterbitkan bila semuanya berikut ini terpenuhi:
 | Seluruh gate CI lulus pada commit rilis | Workflow `C++ Build & Test`, yang dipicu oleh *push* tag |
 | Minimum coverage dan benchmark lulus | Job `coverage-test` dan `benchmark-test`, yang mengukur baseline dan kandidat dalam job dan runner yang sama |
 | Artifact rilis beserta checksum-nya sudah diverifikasi | Job `build-release` di workflow rilis, yang memasang aplikasi lalu menjalankan integration smoke test terhadap tree hasil install |
-| Versi project, CMake, vcpkg, dan WinGet sama | `python lint/check_version.py --root .` |
+| Versi project, CMake, vcpkg, Inno Setup, dan WinGet sama | `python lint/check_version.py --root .` |
 | Publikasi berasal dari tag yang sah, bukan dari *working tree* yang kotor | Workflow rilis me-*resolve* tag, me-*checkout*-nya, lalu memastikan tag itu masih menunjuk commit yang diukur CI |
 
 Definisi gate ada di [docs/CI.md](CI.id.md). Penjelasan pemeriksaan versi ada di [BUILD.md](../BUILD.id.md).
 
 ## 1. Menyiapkan rilis
 
-Kerjakan di sebuah branch, dan ubah versi tepat di tiga tempat:
+Kerjakan di sebuah branch, dan ubah versi tepat di empat tempat:
 
 | Berkas | Field |
 |---|---|
 | `CMakeLists.txt` | `project(Reach VERSION <versi>)` |
 | `vcpkg.json` | `"version"` |
-| `packaging/winget/manifest/zuudevs.Reach.yaml` | `PackageVersion` |
+| `packaging/winget/Reach.iss` | `#define MyAppVersion "<versi>"` |
+| `packaging/winget/templates/zuudevs.Reach.yaml` | `PackageVersion` |
 
-Field `InstallerUrl` di `packaging/winget/manifest/zuudevs.Reach.installer.yaml` memuat versi yang sama, karena kebijakan Windows Package Manager meminta URL unduhan yang spesifik per versi. Pemeriksaan versi gagal bila ketiganya berbeda:
+Field `InstallerUrl` di `packaging/winget/templates/zuudevs.Reach.installer.yaml` memuat versi yang sama, karena kebijakan Windows Package Manager meminta URL unduhan yang spesifik per versi. Pemeriksaan versi gagal bila keempatnya berbeda:
 
 ```powershell
 python lint/check_version.py --root .
@@ -72,7 +73,7 @@ Mendorong tag memicu dua workflow.
 
 ### `Release Reach`
 
-Workflow rilis menunggu workflow CI selesai, dan hanya melanjutkan bila:
+Workflow rilis ([.github/workflows/release.yml](../.github/workflows/release.yml)) menunggu workflow CI selesai, dan hanya melanjutkan bila:
 
 - run CI berakhir dengan `success`;
 - run itu dipicu oleh *push*, bukan oleh pull request;
@@ -80,6 +81,8 @@ Workflow rilis menunggu workflow CI selesai, dan hanya melanjutkan bila:
 - tag itu masih me-*resolve* ke commit persis yang diukur CI.
 
 Pemeriksaan terakhir penting: bila tag dipindahkan setelah CI berjalan, rilis ditolak alih-alih menerbitkan commit yang tidak pernah diukur.
+
+Workflow ini punya dua job. `resolve-release` memutuskan apakah sebuah run boleh menerbitkan dan tag mana yang terbit. Tag diambil dari head branch run itu lalu dicocokkan ulang dengan daftar tag yang dilaporkan API repository, sehingga rilis tidak bergantung pada satu field saja dari payload pemicu. `build-release` melakukan pekerjaannya, dan hanya berjalan bila `resolve-release` menandai run itu sebagai layak.
 
 ## 4. Artifact yang terbit
 
@@ -153,7 +156,7 @@ Selebihnya tidak terpengaruh: checksum yang dipublikasikan memverifikasi hasil u
 Pemberian tanda tangan adalah urusan waktu rilis dan tidak perlu perubahan pada aplikasinya. Begitu sertifikat tersedia:
 
 1. Simpan sertifikat sebagai secret repository, jangan pernah di dalam repository.
-2. Tambahkan langkah signing ke job `build-release` di workflow rilis (`.github/workflows/release.yml`), setelah installer dikompilasi dan sebelum checksum dihitung.
+2. Tambahkan langkah signing ke job `build-release` di workflow rilis ([.github/workflows/release.yml](../.github/workflows/release.yml)), setelah installer dikompilasi dan sebelum checksum dihitung.
 3. Terbitkan tanda tangannya bersama berkas checksum, supaya pengguna bisa memverifikasi berkas sekaligus penerbitnya.
 4. Hapus catatan "perangkat lunak tidak ditandatangani" dari templat pull request Windows Package Manager.
 
@@ -161,9 +164,9 @@ Pemberian tanda tangan adalah urusan waktu rilis dan tidak perlu perubahan pada 
 
 | Gejala | Perbaikan |
 |---|---|
-| Workflow rilis tidak dimulai | *Push* tag tidak memicu workflow CI, atau run CI gagal. Pastikan tag ada di remote: `git ls-remote --tags origin`. |
+| Workflow rilis tidak dimulai | *Push* tag tidak memicu workflow CI, atau run CI gagal. Pastikan tag ada di remote: `git ls-remote --tags origin`. Job `resolve-release` mencatat alasan sebuah run tidak layak. |
 | Workflow rilis menolak menerbitkan | Tag sudah tidak menunjuk commit yang diukur CI, atau run CI tidak hijau. Hapus dan buat ulang tag hanya kalau tag itu belum pernah terbit. |
 | `winget validate` melaporkan checksum tidak cocok | Manifest dirender sebelum installer dibangun ulang. Render ulang dari asset yang sudah terbit. |
-| `winget validate` melaporkan `ProductCode` tidak dikenal | `AppId` di `packaging/winget/Reach.iss` dan `ProductCode` di manifest installer harus bernilai sama. |
+| `winget validate` melaporkan `ProductCode` tidak dikenal | `AppId` di `packaging/winget/Reach.iss` menamai entri Add or Remove Programs, dan Inno Setup menambahkan `_is1` di belakangnya. `ProductCode` di manifest installer harus memakai nama key lengkap itu, yaitu `zuudevs_Reach_is1`. |
 | Aplikasi hasil install tidak menampilkan ikon atau teks | Aplikasi dijalankan dari folder selain `bin`. Reach me-*resolve* `../assets/...` relatif terhadap *current working directory*. |
 | Aplikasi hasil install tidak bisa di-*uninstall* dengan `winget uninstall` | Paket dipasang bukan melalui WinGet. Uninstall lewat Settings Windows. |

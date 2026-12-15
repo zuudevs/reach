@@ -15,22 +15,23 @@ A release may only be published when all of the following hold:
 | Every CI gate passed on the release commit | The `C++ Build & Test` workflow, triggered by the tag push |
 | The coverage and benchmark minimums passed | The `coverage-test` and `benchmark-test` jobs, which measure the baseline and the candidate in the same job and on the same runner |
 | The release artifacts and their checksums are verified | The `build-release` job of the release workflow, which installs the application and runs the integration smoke test against the installed tree |
-| The project, CMake, vcpkg, and WinGet versions agree | `python lint/check_version.py --root .` |
+| The project, CMake, vcpkg, Inno Setup, and WinGet versions agree | `python lint/check_version.py --root .` |
 | The publish comes from an authorized tag, not from a dirty tree | The release workflow resolves the tag, checks it out, and verifies that the tag still points at the commit CI measured |
 
 The gate definitions live in [docs/CI.md](CI.md). The version check is described in [BUILD.md](../BUILD.md).
 
 ## 1. Prepare the release
 
-Work on a branch, and change the version in exactly three places:
+Work on a branch, and change the version in exactly four places:
 
 | File | Field |
 |---|---|
 | `CMakeLists.txt` | `project(Reach VERSION <version>)` |
 | `vcpkg.json` | `"version"` |
-| `packaging/winget/manifest/zuudevs.Reach.yaml` | `PackageVersion` |
+| `packaging/winget/Reach.iss` | `#define MyAppVersion "<version>"` |
+| `packaging/winget/templates/zuudevs.Reach.yaml` | `PackageVersion` |
 
-The `InstallerUrl` in `packaging/winget/manifest/zuudevs.Reach.installer.yaml` embeds the same version, because the Windows Package Manager policies ask for a version-specific download URL. The version check fails when any of them disagree:
+The `InstallerUrl` in `packaging/winget/templates/zuudevs.Reach.installer.yaml` embeds the same version, because the Windows Package Manager policies ask for a version-specific download URL. The version check fails when any of them disagree:
 
 ```powershell
 python lint/check_version.py --root .
@@ -72,7 +73,7 @@ The tag push runs the full gate suite: `format`, `lint`, `tidy`, `unit-test`, `i
 
 ### `Release Reach`
 
-The release workflow waits for the CI workflow to finish, and only continues when:
+The release workflow ([.github/workflows/release.yml](../.github/workflows/release.yml)) waits for the CI workflow to finish, and only continues when:
 
 - the CI run concluded with `success`;
 - the run was triggered by a push, not by a pull request;
@@ -80,6 +81,8 @@ The release workflow waits for the CI workflow to finish, and only continues whe
 - the tag still resolves to the exact commit the CI run measured.
 
 The last check matters: if the tag was moved after CI ran, the release is refused instead of publishing a commit that was never measured.
+
+The workflow has two jobs. `resolve-release` decides whether the run may publish and which tag it publishes. It reads the tag from the run's head branch and cross-checks it against the tags the repository API reports, so the release does not depend on a single field of the trigger payload. `build-release` does the work, and only runs when `resolve-release` marked the run as eligible.
 
 ## 4. Published artifacts
 
@@ -153,7 +156,7 @@ Everything else is unaffected: the published checksum verifies the download, and
 Signing is a release-time concern and does not need a change to the application. When a certificate is available:
 
 1. Store the certificate as a repository secret, never in the repository.
-2. Add a signing step to the `build-release` job of the release workflow (`.github/workflows/release.yml`), after the installer is compiled and before the checksums are computed.
+2. Add a signing step to the `build-release` job of the release workflow ([.github/workflows/release.yml](../.github/workflows/release.yml)), after the installer is compiled and before the checksums are computed.
 3. Publish the signature alongside the checksum file, so users can verify both the file and the signer.
 4. Remove the "software is not signed" note from the Windows Package Manager pull request template.
 
@@ -161,9 +164,9 @@ Signing is a release-time concern and does not need a change to the application.
 
 | Symptom | Fix |
 |---|---|
-| The release workflow does not start | The tag push did not trigger the CI workflow, or the CI run failed. Check the tag exists on the remote: `git ls-remote --tags origin`. |
+| The release workflow does not start | The tag push did not trigger the CI workflow, or the CI run failed. Check the tag exists on the remote: `git ls-remote --tags origin`. The `resolve-release` job logs why a run was not eligible. |
 | The release workflow refuses to publish | The tag no longer points at the commit CI measured, or the CI run was not green. Delete and re-create the tag only if it was never published. |
 | `winget validate` reports a checksum mismatch | The manifest was rendered before the installer was rebuilt. Re-render it from the published assets. |
-| `winget validate` reports an unknown `ProductCode` | The `AppId` in `packaging/winget/Reach.iss` and the `ProductCode` in the installer manifest must be the same value. |
+| `winget validate` reports an unknown `ProductCode` | The `AppId` in `packaging/winget/Reach.iss` names the Add or Remove Programs entry, and Inno Setup appends `_is1` to it. The `ProductCode` in the installer manifest must be that full key name, `zuudevs_Reach_is1`. |
 | The installed application shows no icons or text | It was started from a folder other than `bin`. Reach resolves `../assets/...` relative to the current working directory. |
 | The installed application cannot be uninstalled with `winget uninstall` | The package was not installed through WinGet. Uninstall it from Windows Settings instead. |
