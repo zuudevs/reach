@@ -86,12 +86,14 @@ Alur rekaman adalah bagian yang menarik: Reach menanyakan ke Windows proses mana
 |---|---|
 | [BUILD.md](BUILD.id.md) | Prasyarat, preset, build, test, coverage, dan perintah benchmark |
 | [docs/CI.md](docs/CI.id.md) | Apa yang dijalankan CI, gate coverage dan benchmark, dan upload artifact |
+| [docs/RELEASE.md](docs/RELEASE.id.md) | Cara rilis diterbitkan, diverifikasi, dan dikirim ke Windows Package Manager |
+| [CHANGELOG.md](CHANGELOG.md) | Apa yang berubah di setiap rilis |
 | [PRIVACY.md](PRIVACY.md) | Apa yang dikirim uploader artifact CI ke Google Drive |
 
 ## Status
 
-Reach berada di versi **0.1.0** dan masih tahap awal: khusus Windows, antarmuka masih minimal. Bug dan ide bisa dikirim melalui [issue tracker](https://github.com/zuudevs/reach/issues).
+Reach berada di versi **0.1.0** dan masih tahap awal: khusus Windows, antarmuka masih minimal. Rilis publik pertama sedang disiapkan, dan proses rilisnya terdokumentasi di [docs/RELEASE.md](docs/RELEASE.id.md). Bug dan ide bisa dikirim melalui [issue tracker](https://github.com/zuudevs/reach/issues).
 
 ## License
 
-TODO: repository ini belum memiliki berkas LICENSE. Tambahkan sebelum rilis pertama dipublikasikan.
+ReachReleased dengan [MIT License](LICENSE). Copyright (c) 2026 zuudevs.
