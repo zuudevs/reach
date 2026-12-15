@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/zuudevs/reach/specs/v1/benchmark-comparison.schema.json",
+  "title": "ReachBenchmarkComparison",
+  "description": "Machine-readable comparison of a same-job baseline benchmark run against a candidate benchmark run.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "contract_id",
+    "status",
+    "relative_tolerance_percent",
+    "noise_band_multiplier",
+    "baseline",
+    "candidate",
+    "delta",
+    "noise_band",
+    "thresholds",
+    "verdicts",
+    "checks",
+    "failure_reasons"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "v1.0.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "contract_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": ["passed", "failed"]
+    },
+    "relative_tolerance_percent": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "noise_band_multiplier": {
+      "type": "number",
+      "minimum": 1
+    },
+    "baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commit",
+        "dataset_checksum",
+        "recorded_metrics",
+        "measured_metrics",
+        "measured_environment"
+      ],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dataset_checksum": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "recorded_metrics": {
+          "$ref": "#/$defs/metricMap"
+        },
+        "measured_metrics": {
+          "$ref": "#/$defs/metricMap"
+        },
+        "measured_environment": {
+          "$ref": "#/$defs/environment"
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit", "dataset_checksum", "metrics", "environment"],
+      "properties": {
+        "commit": {
+          "type": ["string", "null"]
+        },
+        "dataset_checksum": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "metrics": {
+          "$ref": "#/$defs/metricMap"
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
+        }
+      }
+    },
+    "delta": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["absolute", "relative_percent"],
+        "properties": {
+          "absolute": {
+            "type": "number"
+          },
+          "relative_percent": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "noise_band": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["relative_threshold", "absolute_threshold"],
+        "properties": {
+          "relative_threshold": {
+            "type": "number",
+            "minimum": 0
+          },
+          "absolute_threshold": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "verdicts": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "enum": ["passed", "inconclusive", "failed"]
+      }
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "status", "detail"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": ["passed", "failed"]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "failure_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mean", "median", "stddev", "cv", "unit", "repetitions"],
+      "properties": {
+        "mean": {
+          "type": "number",
+          "minimum": 0
+        },
+        "median": {
+          "type": "number",
+          "minimum": 0
+        },
+        "stddev": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cv": {
+          "type": "number",
+          "minimum": 0
+        },
+        "unit": {
+          "type": "string",
+          "const": "ns"
+        },
+        "repetitions": {
+          "type": "integer",
+          "minimum": 10
+        }
+      }
+    },
+    "metricMap": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/metric"
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preset", "architecture", "compiler"],
+      "properties": {
+        "preset": {
+          "type": "string",
+          "minLength": 1
+        },
+        "architecture": {
+          "type": "string",
+          "enum": ["x86", "x64"]
+        },
+        "compiler": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

@@ -8,6 +8,16 @@ set(_reach_coverage_comparison_schema
 set(_reach_coverage_contract
 	"${CMAKE_SOURCE_DIR}/specs/v1/contracts/coverage-foundation.json"
 )
+set(_reach_benchmark_schema "${CMAKE_SOURCE_DIR}/specs/v1/benchmark.schema.json")
+set(_reach_benchmark_comparison_schema
+	"${CMAKE_SOURCE_DIR}/specs/v1/benchmark-comparison.schema.json"
+)
+set(_reach_telemetry_schema
+	"${CMAKE_SOURCE_DIR}/specs/v1/host-telemetry.schema.json"
+)
+set(_reach_benchmark_contract
+	"${CMAKE_SOURCE_DIR}/specs/v1/contracts/container-layout.json"
+)
 
 add_custom_target(lint-version
 	COMMAND
@@ -89,6 +99,46 @@ add_custom_target(lint-links
 	VERBATIM
 )
 
+add_custom_target(lint-benchmark-schema
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/validate_artifacts.py"
+		--schema "${_reach_benchmark_schema}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Validating the benchmark result schema"
+	VERBATIM
+)
+
+add_custom_target(lint-benchmark-comparison-schema
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/validate_artifacts.py"
+		--schema "${_reach_benchmark_comparison_schema}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Validating the benchmark comparison result schema"
+	VERBATIM
+)
+
+add_custom_target(lint-telemetry-schema
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/validate_artifacts.py"
+		--schema "${_reach_telemetry_schema}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Validating the host telemetry schema"
+	VERBATIM
+)
+
+add_custom_target(lint-benchmark-contract
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${_reach_lint_dir}/validate_benchmark_contract.py"
+		--contract "${_reach_benchmark_contract}"
+	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+	COMMENT "Validating the benchmark measurement contract"
+	VERBATIM
+)
+
 add_custom_target(lint-artifacts
 	COMMAND
 		"${Python3_EXECUTABLE}"
@@ -108,6 +158,10 @@ add_custom_target(lint
 		lint-coverage-schema
 		lint-coverage-contract
 		lint-coverage-comparison-schema
+		lint-benchmark-schema
+		lint-benchmark-comparison-schema
+		lint-telemetry-schema
+		lint-benchmark-contract
 		lint-links
 		lint-artifacts
 )

@@ -46,6 +46,43 @@ def load_schema(schema_path: Path) -> dict[str, Any]:
 	return schema
 
 
+def build_registry(schema_path: Path) -> Any:
+	"""Build a registry that resolves sibling schema references offline.
+
+	A schema may reference another schema in the same directory, for example
+	the benchmark report schema referencing the host telemetry schema. The
+	referenced schemas are registered under their own `$id` so the reference
+	resolves without network access.
+	"""
+
+	from referencing import Registry, Resource
+	from referencing.jsonschema import DRAFT202012
+
+	resources: list[tuple[str, Resource[Any]]] = []
+	for sibling in sorted(schema_path.parent.glob("*.schema.json")):
+		if sibling.resolve() == schema_path.resolve():
+			continue
+		try:
+			sibling_schema = load_json(sibling)
+		except RuntimeError:
+			continue
+		if not isinstance(sibling_schema, dict):
+			continue
+		try:
+			resource = Resource.from_contents(
+				sibling_schema,
+				default_specification=DRAFT202012,
+			)
+		except Exception:  # noqa: BLE001 - a broken sibling must not break validation
+			continue
+		identifier = sibling_schema.get("$id")
+		if isinstance(identifier, str) and identifier:
+			resources.append((identifier, resource))
+		resources.append((sibling.as_uri(), resource))
+
+	return Registry().with_resources(resources)
+
+
 def validate_artifact(
 	schema_path: Path,
 	artifact: object,
@@ -61,7 +98,11 @@ def validate_artifact(
 		) from error
 
 	schema = load_schema(schema_path)
-	validator = Draft202012Validator(schema, format_checker=FormatChecker())
+	validator = Draft202012Validator(
+		schema,
+		format_checker=FormatChecker(),
+		registry=build_registry(schema_path),
+	)
 	errors = sorted(validator.iter_errors(artifact), key=lambda item: list(item.absolute_path))
 	if errors:
 		details = []

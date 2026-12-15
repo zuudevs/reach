@@ -44,6 +44,17 @@ set_tests_properties(reach_unit_runtime_copy_tests PROPERTIES
 	TIMEOUT 60
 )
 
+add_test(
+	NAME reach_unit_benchmark_tools_tests
+	COMMAND
+		"${Python3_EXECUTABLE}"
+		"${CMAKE_CURRENT_SOURCE_DIR}/benchmark_tools_test.py"
+)
+set_tests_properties(reach_unit_benchmark_tools_tests PROPERTIES
+	LABELS "unit"
+	TIMEOUT 120
+)
+
 function(reach_prepare_unit_test_runtime target)
 	# Every unit test target gets its own runtime directory. The runtime DLLs
 	# and the Clang AddressSanitizer runtime are copied next to the executable
