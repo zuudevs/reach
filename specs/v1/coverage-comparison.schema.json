@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/zuudevs/reach/specs/v1/coverage-comparison.schema.json",
+  "title": "ReachCoverageComparison",
+  "description": "Machine-readable result of a same-job baseline-versus-candidate source coverage comparison.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "contract_id",
+    "status",
+    "tolerance_percentage_points",
+    "baseline",
+    "candidate",
+    "delta",
+    "minimums",
+    "checks",
+    "failure_reasons"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "v1.0.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "contract_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": ["passed", "failed"]
+    },
+    "tolerance_percentage_points": {
+      "type": "number",
+      "minimum": 0
+    },
+    "baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commit",
+        "dataset_checksum",
+        "recorded_metrics",
+        "measured_metrics"
+      ],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dataset_checksum": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "recorded_metrics": {
+          "$ref": "#/$defs/metricSet"
+        },
+        "measured_metrics": {
+          "$ref": "#/$defs/metricSet"
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit", "dataset_checksum", "metrics"],
+      "properties": {
+        "commit": {
+          "type": ["string", "null"]
+        },
+        "dataset_checksum": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "metrics": {
+          "$ref": "#/$defs/metricSet"
+        }
+      }
+    },
+    "delta": {
+      "$ref": "#/$defs/deltaSet"
+    },
+    "minimums": {
+      "$ref": "#/$defs/minimumMetricSet"
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "status", "detail"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": ["passed", "failed"]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "failure_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["covered", "total", "percent"],
+      "properties": {
+        "covered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "percent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "metricSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "function", "region"],
+      "properties": {
+        "line": {
+          "$ref": "#/$defs/metric"
+        },
+        "function": {
+          "$ref": "#/$defs/metric"
+        },
+        "region": {
+          "$ref": "#/$defs/metric"
+        }
+      }
+    },
+    "deltaSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "function", "region"],
+      "properties": {
+        "line": {
+          "type": "number"
+        },
+        "function": {
+          "type": "number"
+        },
+        "region": {
+          "type": "number"
+        }
+      }
+    },
+    "minimumMetricSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "function", "region"],
+      "properties": {
+        "line": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "function": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "region": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    }
+  }
+}

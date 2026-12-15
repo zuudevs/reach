@@ -58,6 +58,7 @@ replace the sections below with: N/A - no measurement performed
 - Source scope and dataset checksum:
 - Line, function, and region coverage:
 - Baseline and candidate delta:
+- Comparison artifact and CI run:
 - Verdict:
 
 ### AMDuProf profiling

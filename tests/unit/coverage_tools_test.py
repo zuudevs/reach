@@ -13,6 +13,9 @@ from pathlib import Path
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 LINT_DIR = REPOSITORY_ROOT / "lint"
 COVERAGE_SCHEMA = REPOSITORY_ROOT / "specs" / "v1" / "coverage.schema.json"
+COVERAGE_COMPARISON_SCHEMA = (
+	REPOSITORY_ROOT / "specs" / "v1" / "coverage-comparison.schema.json"
+)
 COVERAGE_CONTRACT = (
 	REPOSITORY_ROOT / "specs" / "v1" / "contracts" / "coverage-foundation.json"
 )
@@ -20,6 +23,7 @@ COVERAGE_CONTRACT = (
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(LINT_DIR))
 
+import compare_coverage_reports  # noqa: E402
 import run_coverage_report  # noqa: E402
 import validate_artifacts  # noqa: E402
 import validate_coverage_contract  # noqa: E402
@@ -52,6 +56,55 @@ def sample_files() -> list[dict[str, object]]:
 			"summary": sample_report_summary(),
 		}
 	]
+
+
+def summary_for_counts(counts: dict[str, tuple[int, int]]) -> dict[str, object]:
+	summary: dict[str, object] = {}
+	for metric_name, (covered, total) in counts.items():
+		summary[metric_name] = {
+			"covered": covered,
+			"total": total,
+			"percent": round(covered / total * 100.0, 6) if total else 0.0,
+		}
+	return summary
+
+
+def comparison_contract(counts: dict[str, tuple[int, int]]) -> dict[str, object]:
+	contract = copy.deepcopy(load_contract())
+	contract["baseline"]["commit"] = "b" * 40
+	contract["comparison"]["baseline_ref"] = "b" * 40
+	contract["baseline"]["dataset_checksum"] = "c" * 64
+	contract["baseline"]["metrics"] = summary_for_counts(counts)
+	contract["gates"][0]["minimums"] = {
+		metric_name: round(float(metric["percent"]) - 0.01, 6)
+		for metric_name, metric in summary_for_counts(counts).items()
+	}
+	return contract
+
+
+def sample_report_for_counts(
+	contract: dict[str, object],
+	counts: dict[str, tuple[int, int]],
+	checksum: str,
+) -> dict[str, object]:
+	summary = summary_for_counts(counts)
+	files = [
+		{
+			"path": "app/include/example.hpp",
+			"summary": {
+				metric_name: summary[metric_name]
+				for metric_name in ("line", "function", "region")
+			},
+		}
+	]
+	return run_coverage_report.build_report(
+		contract,
+		files,
+		"reach-coverage-x64",
+		"x64",
+		"Clang 23.1.3",
+		checksum,
+	)
 
 
 class CoverageToolsTest(unittest.TestCase):
@@ -140,6 +193,247 @@ class CoverageToolsTest(unittest.TestCase):
 
         report["dataset_checksum"] = "b" * 64
         validate_coverage_contract.validate_report(contract, report)
+
+    def test_comparison_passes_for_equal_coverage(self) -> None:
+        counts = {
+            "line": (5000, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        contract = comparison_contract(counts)
+        baseline = sample_report_for_counts(contract, counts, "c" * 64)
+        candidate = sample_report_for_counts(contract, counts, "d" * 64)
+
+        comparison = compare_coverage_reports.build_comparison(
+            contract,
+            baseline,
+            candidate,
+            "candidate-commit",
+        )
+
+        self.assertEqual(comparison["status"], "passed")
+        self.assertEqual(comparison["failure_reasons"], [])
+        self.assertEqual(comparison["delta"]["line"], 0.0)
+        self.assertEqual(comparison["candidate"]["commit"], "candidate-commit")
+
+    def test_comparison_accepts_regression_within_tolerance(self) -> None:
+        baseline_counts = {
+            "line": (5000, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        candidate_counts = {
+            "line": (4999, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        contract = comparison_contract(baseline_counts)
+        baseline = sample_report_for_counts(contract, baseline_counts, "c" * 64)
+        candidate = sample_report_for_counts(contract, candidate_counts, "d" * 64)
+
+        comparison = compare_coverage_reports.build_comparison(
+            contract,
+            baseline,
+            candidate,
+            "candidate-commit",
+        )
+
+        self.assertEqual(comparison["status"], "passed")
+        self.assertAlmostEqual(comparison["delta"]["line"], -0.01, places=6)
+
+    def test_comparison_rejects_coverage_regression(self) -> None:
+        baseline_counts = {
+            "line": (5000, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        candidate_counts = {
+            "line": (4998, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        contract = comparison_contract(baseline_counts)
+        baseline = sample_report_for_counts(contract, baseline_counts, "c" * 64)
+        candidate = sample_report_for_counts(contract, candidate_counts, "d" * 64)
+
+        comparison = compare_coverage_reports.build_comparison(
+            contract,
+            baseline,
+            candidate,
+            "candidate-commit",
+        )
+
+        self.assertEqual(comparison["status"], "failed")
+        self.assertTrue(
+            any("regressed" in reason for reason in comparison["failure_reasons"])
+        )
+
+    def test_comparison_rejects_baseline_drift(self) -> None:
+        baseline_counts = {
+            "line": (5000, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        drifted_counts = {
+            "line": (4900, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        contract = comparison_contract(baseline_counts)
+        baseline = sample_report_for_counts(contract, drifted_counts, "c" * 64)
+        candidate = sample_report_for_counts(contract, baseline_counts, "d" * 64)
+
+        comparison = compare_coverage_reports.build_comparison(
+            contract,
+            baseline,
+            candidate,
+            "candidate-commit",
+        )
+
+        self.assertEqual(comparison["status"], "failed")
+        self.assertTrue(
+            any("drifted" in reason for reason in comparison["failure_reasons"])
+        )
+
+    def test_comparison_rejects_baseline_checksum_mismatch(self) -> None:
+        counts = {
+            "line": (5000, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        contract = comparison_contract(counts)
+        baseline = sample_report_for_counts(contract, counts, "e" * 64)
+        candidate = sample_report_for_counts(contract, counts, "d" * 64)
+
+        comparison = compare_coverage_reports.build_comparison(
+            contract,
+            baseline,
+            candidate,
+            "candidate-commit",
+        )
+
+        self.assertEqual(comparison["status"], "failed")
+        self.assertTrue(
+            any(
+                "dataset checksum" in reason
+                for reason in comparison["failure_reasons"]
+            )
+        )
+
+    def test_comparison_report_matches_schema(self) -> None:
+        counts = {
+            "line": (5000, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        contract = comparison_contract(counts)
+        baseline = sample_report_for_counts(contract, counts, "c" * 64)
+        candidate = sample_report_for_counts(contract, counts, "d" * 64)
+        comparison = compare_coverage_reports.build_comparison(
+            contract,
+            baseline,
+            candidate,
+            "candidate-commit",
+        )
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            comparison_path = Path(temporary_directory) / "coverage-comparison.json"
+            comparison_path.write_text(json.dumps(comparison), encoding="utf-8")
+
+            validate_artifacts.validate(COVERAGE_COMPARISON_SCHEMA, comparison_path)
+
+    def test_comparison_cli_writes_report_for_passing_candidate(self) -> None:
+        counts = {
+            "line": (5000, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        contract = comparison_contract(counts)
+        baseline = sample_report_for_counts(contract, counts, "c" * 64)
+        candidate = sample_report_for_counts(contract, counts, "d" * 64)
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            contract_path = directory / "coverage-foundation.json"
+            baseline_path = directory / "baseline-coverage-report.json"
+            candidate_path = directory / "candidate-coverage-report.json"
+            comparison_path = directory / "coverage-comparison.json"
+            contract_path.write_text(json.dumps(contract), encoding="utf-8")
+            baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
+            candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
+
+            exit_code = compare_coverage_reports.main(
+                [
+                    "--contract",
+                    str(contract_path),
+                    "--baseline-report",
+                    str(baseline_path),
+                    "--candidate-report",
+                    str(candidate_path),
+                    "--output",
+                    str(comparison_path),
+                    "--schema",
+                    str(COVERAGE_COMPARISON_SCHEMA),
+                    "--coverage-schema",
+                    str(COVERAGE_SCHEMA),
+                    "--candidate-commit",
+                    "candidate-commit",
+                ]
+            )
+
+            self.assertEqual(exit_code, 0)
+            self.assertTrue(comparison_path.is_file())
+            written = json.loads(comparison_path.read_text(encoding="utf-8"))
+            self.assertEqual(written["status"], "passed")
+            validate_artifacts.validate(COVERAGE_COMPARISON_SCHEMA, comparison_path)
+
+    def test_comparison_cli_fails_for_regressing_candidate(self) -> None:
+        baseline_counts = {
+            "line": (5000, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        candidate_counts = {
+            "line": (4990, 10000),
+            "function": (2500, 5000),
+            "region": (4000, 10000),
+        }
+        contract = comparison_contract(baseline_counts)
+        baseline = sample_report_for_counts(contract, baseline_counts, "c" * 64)
+        candidate = sample_report_for_counts(contract, candidate_counts, "d" * 64)
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            contract_path = directory / "coverage-foundation.json"
+            baseline_path = directory / "baseline-coverage-report.json"
+            candidate_path = directory / "candidate-coverage-report.json"
+            comparison_path = directory / "coverage-comparison.json"
+            contract_path.write_text(json.dumps(contract), encoding="utf-8")
+            baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
+            candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
+
+            exit_code = compare_coverage_reports.main(
+                [
+                    "--contract",
+                    str(contract_path),
+                    "--baseline-report",
+                    str(baseline_path),
+                    "--candidate-report",
+                    str(candidate_path),
+                    "--output",
+                    str(comparison_path),
+                    "--schema",
+                    str(COVERAGE_COMPARISON_SCHEMA),
+                    "--coverage-schema",
+                    str(COVERAGE_SCHEMA),
+                ]
+            )
+
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(comparison_path.is_file())
+            written = json.loads(comparison_path.read_text(encoding="utf-8"))
+            self.assertEqual(written["status"], "failed")
+            self.assertTrue(written["failure_reasons"])
 
     def test_llvm_export_is_filtered_to_production_scope(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
