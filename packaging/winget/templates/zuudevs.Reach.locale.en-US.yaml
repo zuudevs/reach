@@ -23,6 +23,6 @@ Tags:
 - volume
 - windows
 - companion
-ReleaseNotes: https://github.com/zuudevs/reach/releases/tag/v0.1.0
+ReleaseNotes: https://github.com/zuudevs/reach/releases/tag/{{RELEASE_TAG}}
 ManifestType: defaultLocale
 ManifestVersion: 1.28.0

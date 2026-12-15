@@ -21,6 +21,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(LINT_DIR))
 
 import check_version  # noqa: E402
+import extract_release_notes  # noqa: E402
+import render_winget_manifest  # noqa: E402
 
 
 VERSION_MANIFEST = WINGET_TEMPLATE_DIR / "zuudevs.Reach.yaml"
@@ -222,6 +224,146 @@ class ReleaseToolsTest(unittest.TestCase):
 
     def test_the_logo_source_is_tracked(self) -> None:
         self.assertTrue((REPOSITORY_ROOT / "assets" / "images" / "logo.svg").is_file())
+
+    def test_the_renderer_fills_the_release_time_values(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            installer = directory / "Reach-0.1.0-x64-setup.exe"
+            installer.write_bytes(b"installer payload")
+            output = directory / "winget"
+
+            written = render_winget_manifest.render_manifests(
+                WINGET_TEMPLATE_DIR,
+                output,
+                installer,
+                "0.1.0",
+            )
+
+            self.assertEqual(len(written), 3)
+            digest = render_winget_manifest.compute_sha256(installer)
+            rendered = (output / "zuudevs.Reach.installer.yaml").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn(f"InstallerSha256: {digest}", rendered)
+            self.assertNotIn(
+                render_winget_manifest.INSTALLER_SHA256_PLACEHOLDER,
+                rendered,
+            )
+
+            locale = (output / "zuudevs.Reach.locale.en-US.yaml").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn(
+                "ReleaseNotes: https://github.com/zuudevs/reach/releases/tag/v0.1.0",
+                locale,
+            )
+            self.assertNotIn(
+                render_winget_manifest.RELEASE_TAG_PLACEHOLDER,
+                locale,
+            )
+
+    def test_the_renderer_rejects_a_version_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            installer = directory / "Reach-1.0.0-x64-setup.exe"
+            installer.write_bytes(b"installer payload")
+
+            with self.assertRaises(render_winget_manifest.ManifestRenderError):
+                render_winget_manifest.render_manifests(
+                    WINGET_TEMPLATE_DIR,
+                    directory / "winget",
+                    installer,
+                    "1.0.0",
+                )
+
+    def test_the_renderer_rejects_a_missing_installer(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+
+            with self.assertRaises(render_winget_manifest.ManifestRenderError):
+                render_winget_manifest.render_manifests(
+                    WINGET_TEMPLATE_DIR,
+                    directory / "winget",
+                    directory / "missing.exe",
+                    "0.1.0",
+                )
+
+    def test_the_renderer_rejects_an_unfilled_placeholder(self) -> None:
+        with self.assertRaises(render_winget_manifest.ManifestRenderError):
+            render_winget_manifest.render_manifest(
+                "ReleaseNotes: {{UNKNOWN_VALUE}}",
+                "A" * 64,
+                "v0.1.0",
+            )
+
+    def test_the_release_notes_come_from_the_changelog(self) -> None:
+        notes = extract_release_notes.extract_release_notes(
+            REPOSITORY_ROOT / "CHANGELOG.md",
+            "1.0.0",
+        )
+
+        self.assertIn("The first public release of Reach.", notes)
+        self.assertNotIn("## [", notes)
+        self.assertNotIn("[1.0.0]:", notes)
+        self.assertNotIn("[Unreleased]:", notes)
+
+    def test_the_release_notes_reject_an_unknown_version(self) -> None:
+        with self.assertRaises(extract_release_notes.ReleaseNotesError):
+            extract_release_notes.extract_release_notes(
+                REPOSITORY_ROOT / "CHANGELOG.md",
+                "9.9.9",
+            )
+
+    def test_the_release_notes_stop_at_the_next_section(self) -> None:
+        notes = extract_release_notes.find_version_section(
+            "## [1.0.0]\n\nFirst release.\n\n## [2.0.0]\n\nSecond release.\n",
+            "1.0.0",
+        )
+
+        self.assertEqual(notes, "First release.")
+
+    def test_the_release_workflow_waits_for_a_green_ci_run(self) -> None:
+        workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "release.yml")
+
+        self.assertIn("workflow_run:", workflow)
+        self.assertIn('- "C++ Build & Test"', workflow)
+        self.assertIn("github.event.workflow_run.conclusion", workflow)
+        self.assertIn("github.event.workflow_run.event", workflow)
+        self.assertIn("github.event.workflow_run.head_branch", workflow)
+        self.assertIn("github.event.workflow_run.head_sha", workflow)
+
+    def test_the_release_workflow_resolves_the_tag_before_publishing(self) -> None:
+        workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "release.yml")
+
+        self.assertIn("resolve-release:", workflow)
+        self.assertIn("needs.resolve-release.outputs.eligible == 'true'", workflow)
+        self.assertIn("repos/$env:GITHUB_REPOSITORY/tags", workflow)
+
+    def test_the_release_workflow_verifies_the_tag(self) -> None:
+        workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "release.yml")
+
+        self.assertIn("git rev-list -n 1", workflow)
+        self.assertIn("git cat-file -t", workflow)
+        self.assertIn("--verify-tag", workflow)
+
+    def test_the_release_workflow_publishes_the_expected_assets(self) -> None:
+        workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "release.yml")
+
+        for asset in (
+            "Reach-$env:VERSION-x64-setup.exe",
+            "Reach-$env:VERSION-x64-portable.zip",
+            "SHA256SUMS.txt",
+            "winget/zuudevs.Reach.yaml",
+            "winget/zuudevs.Reach.locale.en-US.yaml",
+            "winget/zuudevs.Reach.installer.yaml",
+        ):
+            self.assertIn(asset, workflow)
+
+    def test_the_ci_workflow_runs_on_a_release_tag(self) -> None:
+        workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml")
+
+        self.assertIn('tags:', workflow)
+        self.assertIn('- "v*"', workflow)
 
 
 if __name__ == "__main__":
