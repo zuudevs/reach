@@ -220,6 +220,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Checkout coverage baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 8fb6b5af3a994350dec9b54729f8110d37ebe4d1
+          path: baseline
+
       - name: Set up Windows toolchain
         uses: ./.github/actions/setup-windows
 
@@ -232,10 +238,38 @@ jobs:
       - name: Run unit tests and generate coverage report
         run: cmake --build build/reach-coverage-x64 --target coverage-test-report
 
+      - name: Configure coverage baseline
+        if: always()
+        run: >
+          cmake --preset reach-coverage-x64
+          -S baseline
+          -B baseline/build/reach-coverage-x64
+
+      - name: Build coverage baseline
+        if: always()
+        run: cmake --build baseline/build/reach-coverage-x64
+
+      - name: Measure coverage baseline
+        if: always()
+        run: cmake --build baseline/build/reach-coverage-x64 --target coverage-test-report
+
+      - name: Compare baseline and candidate coverage
+        if: always()
+        run: >
+          python lint/compare_coverage_reports.py
+          --contract specs/v1/contracts/coverage-foundation.json
+          --baseline-report baseline/dist/reach-coverage-x64/coverage/coverage-report.json
+          --candidate-report dist/reach-coverage-x64/coverage/coverage-report.json
+          --output dist/reach-coverage-x64/coverage/coverage-comparison.json
+          --schema specs/v1/coverage-comparison.schema.json
+          --candidate-commit "${{ github.sha }}"
+
       - name: Check report output policy
         id: artifact_check
         if: always()
-        run: python lint/check_artifacts.py --root .
+        run: |
+          python lint/check_artifacts.py --root .
+          python lint/check_artifacts.py --root . --dist-dir baseline/dist
 
       - name: Upload coverage report
         if: always() && steps.artifact_check.outcome == 'success'
@@ -243,6 +277,15 @@ jobs:
         with:
           name: coverage-report-reach-coverage-x64
           path: dist/reach-coverage-x64/coverage
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload coverage baseline report
+        if: always() && steps.artifact_check.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report-reach-coverage-x64-baseline
+          path: baseline/dist/reach-coverage-x64/coverage
           if-no-files-found: error
           retention-days: 14
 
