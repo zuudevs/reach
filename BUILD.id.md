@@ -171,6 +171,17 @@ Preset `reach-benchmark-x64` adalah build Release x64 dengan `REACH_BUILD_BENCHM
 
 Kontrak pengukurannya adalah `specs/v1/contracts/container-layout.json`. Laporan ditulis ke `dist/reach-benchmark-x64/benchmark/` dan berisi output mentah Google Benchmark, laporan benchmark yang sudah divalidasi terhadap schema, serta telemetry host mesin build. Semua benchmark berjalan single-threaded dan diukur pada minimal 10 repetisi setelah warm-up minimal 0,5 detik.
 
+Perintah lokal itu merekam pengukuran kandidat. Gate numerik berjalan di CI, tempat baseline yang tercatat diukur ulang dalam job yang sama dan di runner yang sama, lalu keduanya dibandingkan. Untuk mereproduksi perbandingan itu secara lokal, ukur checkout baseline di samping kandidat lalu jalankan skrip perbandingan:
+
+```powershell
+python lint/compare_benchmark_reports.py `
+  --contract specs/v1/contracts/container-layout.json `
+  --baseline-report baseline/dist/reach-benchmark-x64/benchmark/benchmark-report.json `
+  --candidate-report dist/reach-benchmark-x64/benchmark/benchmark-report.json `
+  --output dist/reach-benchmark-x64/benchmark/benchmark-comparison.json `
+  --schema specs/v1/benchmark-comparison.schema.json
+```
+
 Telemetry mencatat nama dan versi sistem operasi, model CPU dan jumlah core logis, arsitektur mesin, nama akun sistem operasi, serta nama author Git yang terkonfigurasi di mesin build. Lihat [PRIVACY.md](PRIVACY.md) untuk penjelasan penanganan data tersebut.
 
 ## 10. Pemecahan masalah
