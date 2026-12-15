@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/zuudevs/reach/specs/v1/host-telemetry.schema.json",
+  "title": "HostEnvironmentTelemetry",
+  "type": "object",
+  "required": ["schema_version", "collected_at", "os", "user", "hardware"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "collected_at": { "type": "string", "format": "date-time" },
+    "os": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "enum": ["windows", "linux", "macos", "other"] },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "user": {
+      "type": "object",
+      "required": ["os_username"],
+      "properties": {
+        "os_username": { "type": "string", "minLength": 1 },
+        "git_username": { "type": ["string", "null"] }
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "required": ["arch"],
+      "properties": {
+        "arch": { "type": "string", "enum": ["x86_64", "arm64", "x86", "arm", "other"] },
+        "cpu_model": { "type": ["string", "null"] },
+        "logical_cores": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    }
+  }
+}

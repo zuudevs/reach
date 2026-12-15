@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/zuudevs/reach/specs/v1/benchmark.schema.json",
+  "title": "ReachBenchmarkReport",
+  "description": "Machine-readable result of a contract-backed Reach benchmark run.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "collected_at",
+    "contract_id",
+    "preset",
+    "architecture",
+    "compiler",
+    "dataset_checksum",
+    "source_scope",
+    "protocol",
+    "benchmarks",
+    "telemetry",
+    "gate",
+    "status"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "v1.0.0"
+    },
+    "collected_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "contract_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "preset": {
+      "type": "string",
+      "minLength": 1
+    },
+    "architecture": {
+      "type": "string",
+      "enum": ["x86", "x64"]
+    },
+    "compiler": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dataset_checksum": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "source_scope": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "protocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repetitions", "min_time_seconds", "warmup_time_seconds", "threads"],
+      "properties": {
+        "repetitions": {
+          "type": "integer",
+          "minimum": 10
+        },
+        "min_time_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "warmup_time_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "threads": {
+          "type": "integer",
+          "const": 1
+        }
+      }
+    },
+    "benchmarks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "family",
+          "unit",
+          "iterations",
+          "repetitions",
+          "samples",
+          "mean",
+          "median",
+          "stddev",
+          "cv",
+          "cpu_mean"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "family": {
+            "type": "string",
+            "minLength": 1
+          },
+          "unit": {
+            "type": "string",
+            "const": "ns"
+          },
+          "iterations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "repetitions": {
+            "type": "integer",
+            "minimum": 10
+          },
+          "samples": {
+            "type": "array",
+            "minItems": 10,
+            "items": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "mean": {
+            "type": "number",
+            "minimum": 0
+          },
+          "median": {
+            "type": "number",
+            "minimum": 0
+          },
+          "stddev": {
+            "type": "number",
+            "minimum": 0
+          },
+          "cv": {
+            "type": "number",
+            "minimum": 0
+          },
+          "cpu_mean": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "telemetry": {
+      "$ref": "host-telemetry.schema.json"
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mode", "baseline_commit", "observed"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["baseline_establishment", "enforced"]
+        },
+        "baseline_commit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observed": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": ["passed", "failed"]
+    }
+  }
+}

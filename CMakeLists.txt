@@ -37,6 +37,12 @@ add_subdirectory("${CMAKE_SOURCE_DIR}/app")
 add_subdirectory("${CMAKE_SOURCE_DIR}/tests/unit")
 add_subdirectory("${CMAKE_SOURCE_DIR}/tests/integration")
 
+if(REACH_BUILD_BENCHMARKS)
+	include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleBenchmarks.cmake")
+	add_subdirectory("${CMAKE_SOURCE_DIR}/benchmarks")
+	reach_add_benchmark_test_report_target()
+endif()
+
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleTests.cmake")
 
 if(ENABLE_COVERAGE)
