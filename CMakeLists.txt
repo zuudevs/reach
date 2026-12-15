@@ -7,7 +7,7 @@ cmake_minimum_required(VERSION 4.4.4)
 set(VCPKG_APPLOCAL_DEPS OFF CACHE BOOL "Copy the runtime dependencies next to each executable")
 project(
 	reach
-	VERSION 0.1.0
+	VERSION 1.0.0
 	HOMEPAGE_URL https://github.com/zuudevs/reach
 	LANGUAGES CXX
 )
