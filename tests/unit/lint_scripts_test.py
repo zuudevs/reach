@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -9,7 +10,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import ModuleType
 
+
+sys.dont_write_bytecode = True
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 LINT_DIR = REPOSITORY_ROOT / "lint"
@@ -26,6 +30,20 @@ def run_script(script_name: str, *arguments: str) -> subprocess.CompletedProcess
         text=True,
         capture_output=True,
     )
+
+
+def load_lint_module(module_name: str) -> ModuleType:
+    module_path = LINT_DIR / f"{module_name}.py"
+    spec = importlib.util.spec_from_file_location(f"reach_lint_{module_name}", module_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load lint module '{module_name}'")
+
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+check_structure = load_lint_module("check_structure")
 
 
 class LintScriptTest(unittest.TestCase):
@@ -50,29 +68,10 @@ class LintScriptTest(unittest.TestCase):
     def test_structure_check_rejects_test_code_in_app(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
-            required_files = {
-                "CMakeLists.txt": "project(reach VERSION 0.1.0)\n",
-                "CMakePresets.json": "{}\n",
-                "vcpkg.json": '{"version":"0.1.0"}\n',
-                ".github/PULL_REQUEST_TEMPLATE.md": "template\n",
-                "specs/v1/test.schema.json": "{}\n",
-                "specs/v1/contracts/test-foundation.json": "{}\n",
-                "specs/v1/coverage.schema.json": "{}\n",
-                "specs/v1/contracts/coverage-foundation.json": "{}\n",
-                "cmake/modules/HandleCoverage.cmake": "# coverage\n",
-                "lint/run_test_report.py": "# runner\n",
-                "lint/validate_test_contract.py": "# validator\n",
-                "lint/run_coverage_report.py": "# coverage runner\n",
-                "lint/validate_coverage_contract.py": "# coverage validator\n",
-                "scripts/artifact-to-gdrive.py": "# uploader\n",
-                "tests/unit/coverage_tools_test.py": "# coverage tests\n",
-                "tests/unit/CMakeLists.txt": "# unit tests\n",
-                "tests/integration/CMakeLists.txt": "# integration tests\n",
-            }
-            for relative_path, content in required_files.items():
+            for relative_path in check_structure.REQUIRED_FILES:
                 path = root / relative_path
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content, encoding="utf-8")
+                path.write_text("", encoding="utf-8")
 
             invalid_path = root / "app" / "tests" / "invalid.cpp"
             invalid_path.parent.mkdir(parents=True)
@@ -93,6 +92,152 @@ class LintScriptTest(unittest.TestCase):
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("app/tests/invalid.cpp", result.stderr)
+
+    def test_structure_check_rejects_missing_required_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            missing = "docs/CI.md"
+            for relative_path in check_structure.REQUIRED_FILES:
+                if relative_path == missing:
+                    continue
+                path = root / relative_path
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("", encoding="utf-8")
+
+            subprocess.run(
+                ["git", "-C", str(root), "init", "-q"],
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "add", "."],
+                check=True,
+                capture_output=True,
+            )
+
+            result = run_script("check_structure.py", "--root", str(root))
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(missing, result.stderr)
+
+    def test_link_check_rejects_broken_relative_link(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            readme = root / "README.md"
+            readme.write_text("[missing](does-not-exist.md)\n", encoding="utf-8")
+
+            result = run_script(
+                "check_links.py",
+                "--root",
+                str(root),
+                "--files",
+                str(readme),
+            )
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("broken link", result.stderr)
+            self.assertIn("does-not-exist.md", result.stderr)
+
+    def test_link_check_accepts_valid_links(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            readme = root / "README.md"
+            readme.write_text(
+                "[local](other.md)\n"
+                "[external](https://example.com)\n"
+                "[mail](mailto:owner@example.com)\n"
+                "[fragment](#section)\n"
+                "[anchor](other.md#section)\n"
+                "![image](logo.svg)\n",
+                encoding="utf-8",
+            )
+            (root / "other.md").write_text("# Other\n", encoding="utf-8")
+            (root / "logo.svg").write_text("<svg/>\n", encoding="utf-8")
+
+            result = run_script(
+                "check_links.py",
+                "--root",
+                str(root),
+                "--files",
+                str(readme),
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_link_check_ignores_links_inside_code_blocks(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            readme = root / "README.md"
+            readme.write_text(
+                "```powershell\n[ignored](missing-in-fence.md)\n```\n"
+                "`[ignored](missing-inline.md)`\n",
+                encoding="utf-8",
+            )
+
+            result = run_script(
+                "check_links.py",
+                "--root",
+                str(root),
+                "--files",
+                str(readme),
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_link_check_treats_windows_drive_paths_as_local(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            readme = root / "README.md"
+            readme.write_text("[local](C:\\missing\\file.md)\n", encoding="utf-8")
+
+            result = run_script(
+                "check_links.py",
+                "--root",
+                str(root),
+                "--files",
+                str(readme),
+            )
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("file.md", result.stderr)
+
+    def test_link_check_ignores_untracked_tool_documentation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            readme = root / "README.md"
+            readme.write_text("[local](other.md)\n", encoding="utf-8")
+            (root / "other.md").write_text("# Other\n", encoding="utf-8")
+
+            tool_dir = root / "vcpkg" / "scripts"
+            tool_dir.mkdir(parents=True)
+            (tool_dir / "notes.md").write_text(
+                "[broken](/docs/maintainers/guide.md)\n",
+                encoding="utf-8",
+            )
+
+            subprocess.run(
+                ["git", "-C", str(root), "init", "-q"],
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "add", "README.md", "other.md"],
+                check=True,
+                capture_output=True,
+            )
+
+            result = run_script("check_links.py", "--root", str(root))
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(
+        shutil.which("git") and (REPOSITORY_ROOT / ".git").exists(),
+        "requires a git checkout of the repository",
+    )
+    def test_link_check_accepts_repository_documentation(self) -> None:
+        result = run_script("check_links.py", "--root", str(REPOSITORY_ROOT))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_artifact_check_rejects_binary_in_report_directory(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

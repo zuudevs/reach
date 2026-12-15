@@ -3,7 +3,11 @@ dist/
 .cache/
 .venv/
 .temp/
+.env
+__pycache__/
+vcpkg/
 
 *.ttf
+AGENTS.md
 
 compile_commands.json
