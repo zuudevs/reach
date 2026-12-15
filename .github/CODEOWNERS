@@ -1,0 +1,4 @@
+# The measurement contracts record the baseline and the gate rules that CI enforces.
+# Changing them needs an explicit review from the repository owner.
+specs/v1/contracts/ @zuudevs
+specs/v1/coverage-comparison.schema.json @zuudevs

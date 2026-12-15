@@ -8,21 +8,28 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Sequence
+
+
+def _reject_json_constant(value: str) -> Any:
+	raise RuntimeError(f"JSON artifact contains the non-finite constant '{value}'")
 
 
 def load_json(path: Path) -> object:
 	try:
-		return json.loads(path.read_text(encoding="utf-8"))
+		return json.loads(
+			path.read_text(encoding="utf-8"),
+			parse_constant=_reject_json_constant,
+		)
 	except OSError as error:
 		raise RuntimeError(f"cannot read JSON file '{path}': {error}") from error
 	except json.JSONDecodeError as error:
 		raise RuntimeError(f"invalid JSON in '{path}': {error}") from error
 
 
-def validate(schema_path: Path, artifact_path: Path | None) -> None:
+def load_schema(schema_path: Path) -> dict[str, Any]:
 	try:
-		from jsonschema import Draft202012Validator, FormatChecker
+		from jsonschema import Draft202012Validator
 		from jsonschema.exceptions import SchemaError
 	except ImportError as error:
 		raise RuntimeError(
@@ -30,15 +37,30 @@ def validate(schema_path: Path, artifact_path: Path | None) -> None:
 		) from error
 
 	schema = load_json(schema_path)
+	if not isinstance(schema, dict):
+		raise RuntimeError(f"invalid schema '{schema_path}': the schema must be an object")
 	try:
 		Draft202012Validator.check_schema(schema)
 	except SchemaError as error:
 		raise RuntimeError(f"invalid schema '{schema_path}': {error.message}") from error
+	return schema
 
-	if artifact_path is None:
-		return
 
-	artifact = load_json(artifact_path)
+def validate_artifact(
+	schema_path: Path,
+	artifact: object,
+	artifact_label: str | None = None,
+) -> None:
+	"""Validate an in-memory artifact against a Draft 2020-12 schema."""
+
+	try:
+		from jsonschema import Draft202012Validator, FormatChecker
+	except ImportError as error:
+		raise RuntimeError(
+			"jsonschema is required; install dependencies from requirements.txt"
+		) from error
+
+	schema = load_schema(schema_path)
 	validator = Draft202012Validator(schema, format_checker=FormatChecker())
 	errors = sorted(validator.iter_errors(artifact), key=lambda item: list(item.absolute_path))
 	if errors:
@@ -46,10 +68,23 @@ def validate(schema_path: Path, artifact_path: Path | None) -> None:
 		for error in errors:
 			location = ".".join(str(part) for part in error.absolute_path) or "<root>"
 			details.append(f"{location}: {error.message}")
+		label = artifact_label or "artifact"
 		raise RuntimeError(
-			f"artifact '{artifact_path}' does not match '{schema_path}':\n- "
+			f"{label} does not match '{schema_path}':\n- "
 			+ "\n- ".join(details)
 		)
+
+
+def validate(schema_path: Path, artifact_path: Path | None) -> None:
+	if artifact_path is None:
+		load_schema(schema_path)
+		return
+
+	validate_artifact(
+		schema_path,
+		load_json(artifact_path),
+		f"artifact '{artifact_path}'",
+	)
 
 
 def build_argument_parser() -> argparse.ArgumentParser:
