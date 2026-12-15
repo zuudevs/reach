@@ -121,6 +121,8 @@ dist/reach-release-x64/
   assets/  fonts/*.ttf dan images/materials.svg
 ```
 
+Reach menyalin pustaka runtime setiap executable di sebelahnya setelah proses link. Penyalinan diulang karena perangkat lunak anti-virus dan indeks pencarian Windows dapat menahan lock sementara pada berkas yang baru ditulis.
+
 Reach mencari `../assets/...` relatif terhadap working directory saat itu, jadi jalankan dari `bin`:
 
 ```powershell
@@ -163,4 +165,5 @@ Pengukuran coverage pada v1 hanya untuk x64: `reach-coverage-x86` bukan preset y
 | vcpkg gagal memasang dependensi | Bootstrap vcpkg dengan `bootstrap-vcpkg.bat` dan periksa akses jaringan; vcpkg membangun port yang belum ada dari source. |
 | `reach.exe` tidak menemukan `../assets/images/materials.svg` | Jalankan aplikasi dari `dist/<preset>/bin`, bukan dari folder build. |
 | `SDL3.dll` hilang | Pakai tree hasil install di `dist/<preset>/bin`, yang sudah berisi DLL runtime. |
+| Build gagal saat menyalin DLL runtime | Penyalinan diulang sepuluh kali. Hapus `build/<preset>` lalu build lagi bila lock tidak hilang. |
 | Cache CMake basi setelah toolchain berubah | Hapus `build/<preset>` lalu configure lagi. |

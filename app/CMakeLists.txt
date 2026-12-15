@@ -194,13 +194,7 @@ add_custom_target(generate_asset_variables DEPENDS "${_atlas_hpp}" "${_font_maps
 add_dependencies(reach generate_asset_variables)
 
 if(WIN32)
-	add_custom_command(TARGET reach POST_BUILD
-		COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			$<TARGET_RUNTIME_DLLS:reach>
-			$<TARGET_FILE_DIR:reach>
-		COMMAND_EXPAND_LISTS
-		VERBATIM
-	)
+	reach_copy_runtime_dlls(reach TRANSITIVE)
 endif()
 
 include(GNUInstallDirs)

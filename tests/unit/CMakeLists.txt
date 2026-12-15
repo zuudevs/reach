@@ -33,14 +33,27 @@ set_tests_properties(reach_unit_coverage_tools_tests PROPERTIES
 	TIMEOUT 60
 )
 
+add_test(
+	NAME reach_unit_runtime_copy_tests
+	COMMAND
+		"${CMAKE_COMMAND}"
+		-P "${CMAKE_CURRENT_SOURCE_DIR}/runtime_copy_test.cmake"
+)
+set_tests_properties(reach_unit_runtime_copy_tests PROPERTIES
+	LABELS "unit"
+	TIMEOUT 60
+)
+
 function(reach_prepare_unit_test_runtime target)
-	add_custom_command(TARGET ${target} POST_BUILD
-		COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			$<TARGET_RUNTIME_DLLS:${target}>
-			$<TARGET_FILE_DIR:${target}>
-		COMMAND_EXPAND_LISTS
-		VERBATIM
+	# Every unit test target gets its own runtime directory. The runtime DLLs
+	# and the Clang AddressSanitizer runtime are copied next to the executable
+	# after the link, and Ninja links these targets in parallel. Sharing one
+	# directory makes several builds write the same file at once, which fails
+	# on Windows with "Access is denied".
+	set_target_properties("${target}" PROPERTIES
+		RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${target}"
 	)
+	reach_copy_runtime_dlls("${target}")
 endfunction()
 
 add_executable(reach_unit_algo_tests algo_test.cpp)
