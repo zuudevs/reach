@@ -119,15 +119,20 @@ class BenchmarkToolsTest(unittest.TestCase):
         validate_artifacts.validate(BENCHMARK_COMPARISON_SCHEMA, None)
         validate_artifacts.validate(TELEMETRY_SCHEMA, None)
 
-    def test_contract_establishes_the_baseline_without_pinning_it(self) -> None:
+    def test_contract_pins_the_recorded_baseline(self) -> None:
         contract = load_contract()
 
         self.assertEqual(contract["measurement_kind"], "benchmark")
-        self.assertEqual(contract["gates"][0]["mode"], "baseline_establishment")
-        self.assertEqual(contract["baseline"]["commit"], "pending-foundation-merge")
-        self.assertEqual(contract["comparison"]["baseline_ref"], "pending-foundation-merge")
-        self.assertIsNone(contract["baseline"]["dataset_checksum"])
-        self.assertIsNone(contract["baseline"]["metrics"])
+        self.assertEqual(contract["gates"][0]["mode"], "enforced")
+        self.assertEqual(len(contract["baseline"]["commit"]), 40)
+        self.assertEqual(
+            contract["comparison"]["baseline_ref"], contract["baseline"]["commit"]
+        )
+        self.assertEqual(len(contract["baseline"]["dataset_checksum"]), 64)
+        self.assertEqual(
+            sorted(contract["baseline"]["metrics"]),
+            sorted(BENCHMARK_NAMES),
+        )
         self.assertEqual(contract["protocol"]["repetitions"], 10)
         self.assertEqual(contract["comparison"]["relative_tolerance_percent"], 2.0)
         self.assertEqual(contract["comparison"]["noise_band_multiplier"], 2.0)
@@ -145,8 +150,11 @@ class BenchmarkToolsTest(unittest.TestCase):
 
     def test_validator_rejects_a_pinned_baseline_while_establishing(self) -> None:
         contract = copy.deepcopy(load_contract())
+        contract["gates"][0]["mode"] = "baseline_establishment"
         contract["baseline"]["commit"] = "b" * 40
         contract["comparison"]["baseline_ref"] = "b" * 40
+        contract["baseline"]["dataset_checksum"] = None
+        contract["baseline"]["metrics"] = None
 
         with self.assertRaises(validate_benchmark_contract.BenchmarkContractError):
             validate_benchmark_contract.validate_contract(contract)
@@ -198,9 +206,10 @@ class BenchmarkToolsTest(unittest.TestCase):
             validate_benchmark_contract.validate_report(contract, report)
 
         self.assertEqual(report["status"], "passed")
-        self.assertEqual(report["gate"]["mode"], "baseline_establishment")
+        self.assertEqual(report["gate"]["mode"], "enforced")
         self.assertEqual(report["protocol"]["threads"], 1)
         self.assertEqual(report["gate"]["observed"]["BM_ContainerLayout/threads:1"], 500.0)
+
     def test_report_records_the_host_telemetry(self) -> None:
         contract = load_contract()
         report = sample_report(contract, 500.0)
@@ -242,7 +251,12 @@ class BenchmarkToolsTest(unittest.TestCase):
             validate_benchmark_contract.validate_report(contract, report)
 
     def test_comparison_requires_an_enforced_gate(self) -> None:
-        contract = load_contract()
+        contract = copy.deepcopy(load_contract())
+        contract["gates"][0]["mode"] = "baseline_establishment"
+        contract["baseline"]["commit"] = "pending-foundation-merge"
+        contract["comparison"]["baseline_ref"] = "pending-foundation-merge"
+        contract["baseline"]["dataset_checksum"] = None
+        contract["baseline"]["metrics"] = None
         baseline = sample_report(contract, 500.0, checksum="c" * 64)
         candidate = sample_report(contract, 500.0)
 
@@ -359,10 +373,39 @@ class BenchmarkToolsTest(unittest.TestCase):
             )
         )
 
-    def test_comparison_rejects_baseline_drift_beyond_the_noise_band(self) -> None:
+    def test_comparison_reports_the_baseline_drift_without_failing(self) -> None:
+        # The recorded numbers belong to the machine that produced them, so a
+        # drift is reported for review but does not fail the gate. The gate is
+        # anchored on the same-job measurement.
         contract = enforced_contract(500.0, stddev=1.0)
         baseline = sample_report(contract, 560.0, checksum="c" * 64)
-        candidate = sample_report(contract, 500.0)
+        candidate = sample_report(contract, 560.0)
+
+        comparison = compare_benchmark_reports.build_comparison(
+            contract,
+            baseline,
+            candidate,
+            "candidate-commit",
+        )
+
+        self.assertEqual(comparison["status"], "passed")
+        self.assertEqual(comparison["failure_reasons"], [])
+        drift = comparison["baseline_drift"]["BM_ContainerLayout/threads:1"]
+        self.assertEqual(drift["absolute"], 60.0)
+        self.assertEqual(drift["relative_percent"], 12.0)
+        self.assertFalse(drift["within_noise_band"])
+        self.assertEqual(
+            comparison["verdicts"]["BM_ContainerLayout/threads:1"], "passed"
+        )
+        self.assertEqual(comparison["delta"]["BM_ContainerLayout/threads:1"]["absolute"], 0.0)
+
+    def test_comparison_fails_a_regression_against_the_same_job_baseline(self) -> None:
+        # The same-job baseline is the anchor. A candidate that is 2.8 percent
+        # slower than it fails, even though the recorded baseline is fast
+        # enough to hide the regression.
+        contract = enforced_contract(500.0, stddev=2.5)
+        baseline = sample_report(contract, 496.0, stddev=2.5, checksum="c" * 64)
+        candidate = sample_report(contract, 510.0, stddev=2.5)
 
         comparison = compare_benchmark_reports.build_comparison(
             contract,
@@ -372,8 +415,11 @@ class BenchmarkToolsTest(unittest.TestCase):
         )
 
         self.assertEqual(comparison["status"], "failed")
+        self.assertEqual(
+            comparison["verdicts"]["BM_ContainerLayout/threads:1"], "failed"
+        )
         self.assertTrue(
-            any("drifted" in reason for reason in comparison["failure_reasons"])
+            any("regressed" in reason for reason in comparison["failure_reasons"])
         )
 
     def test_comparison_rejects_a_candidate_with_the_wrong_environment(self) -> None:

@@ -18,6 +18,7 @@
     "noise_band",
     "thresholds",
     "verdicts",
+    "baseline_drift",
     "checks",
     "failure_reasons"
   ],
@@ -146,6 +147,32 @@
       "additionalProperties": {
         "type": "string",
         "enum": ["passed", "inconclusive", "failed"]
+      }
+    },
+    "baseline_drift": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["absolute", "relative_percent", "noise_band", "within_noise_band"],
+        "properties": {
+          "absolute": {
+            "type": "number",
+            "minimum": 0
+          },
+          "relative_percent": {
+            "type": "number",
+            "minimum": 0
+          },
+          "noise_band": {
+            "type": "number",
+            "minimum": 0
+          },
+          "within_noise_band": {
+            "type": "boolean"
+          }
+        }
       }
     },
     "checks": {

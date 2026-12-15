@@ -15,7 +15,7 @@ Reach runs every push and pull request against `main` through the workflow in [`
 | `integration-test` | Installs the application into `dist/<preset>` and runs the smoke test that validates the executable, the runtime DLLs, and the shipped assets | The installed tree is invalid |
 | `sanitizer-test` | Runs the whole suite on `reach-sanitize-x64` with AddressSanitizer and UndefinedBehaviorSanitizer | A sanitizer finding appears |
 | `coverage-test` | Measures baseline and candidate coverage in the same job and compares them | The candidate regresses beyond the contract tolerance |
-| `benchmark-test` | Runs the container layout benchmark on `reach-benchmark-x64` and records the report | The benchmark report is missing, malformed, or does not satisfy the measurement contract |
+| `benchmark-test` | Measures the baseline and the candidate in the same job and compares them | The benchmark report is missing or malformed, or the candidate regresses beyond the contract thresholds |
 | `upload-artifacts-to-gdrive` | Uploads the test, sanitizer, coverage, and benchmark reports to Google Drive | The upload fails |
 | `build` | Compiles six presets (`debug`, `relwithdebinfo`, `release` × `x86`, `x64`) | Any preset fails to compile |
 
@@ -83,7 +83,7 @@ To reproduce the gate locally, follow the coverage section in [BUILD.md](../BUIL
 
 The benchmark job measures the **container layout** of the application widget tree. The application re-lays out the whole root container on every recording-timer tick and on every window resize, so the container arithmetic sits on the interactive path.
 
-The job currently runs in `baseline_establishment` mode: it measures the candidate, records the report, and does **not** fail a candidate. The numeric non-regression gate is added in a follow-up change that pins the recorded baseline.
+The job runs in `enforced` mode: it measures the candidate **and** re-measures the recorded baseline in the same job and on the same runner, then compares them. A candidate that is measurably slower fails the job.
 
 The measurement uses the `reach-benchmark-x64` preset, a Release x64 build with `REACH_BUILD_BENCHMARKS=ON`. The benchmark executables and the shipped application are compiled by the same CMake module, `cmake/modules/HandleReleaseFlags.cmake`, so both use identical optimization, architecture, and linker flags. The benchmark compiles the production headers under `app/include` and the production sources under `app/src` that determine the widget tree, and it measures with Google Benchmark:
 
@@ -94,12 +94,15 @@ The measurement uses the `reach-benchmark-x64` preset, a Release x64 build with 
 | Protocol | At least 0.5 seconds of warm-up, at least 10 measured repetitions of at least 0.5 seconds each |
 | Parallelism | Single-threaded; the report records `threads: 1` |
 | Dataset | SHA-256 over the repository-relative path and the bytes of every scoped source file |
+| Anchor | The baseline that is re-measured in the same job and on the same runner |
 | Relative tolerance | 2 percent |
 | Noise band | 2 × CV, expressed as the larger of the candidate and the same-job baseline standard deviation |
 | Failure rule | A regression fails only when it exceeds **both** the relative tolerance and the noise band |
 | Inconclusive | A delta inside either threshold is inconclusive, not a failure |
 
-The contract in [`specs/v1/contracts/container-layout.json`](../specs/v1/contracts/container-layout.json) defines what the gate accepts. While the gate establishes the baseline, `baseline.commit` is the `pending-foundation-merge` placeholder and no numeric minimum is enforced. The follow-up change replaces the placeholder with the merge commit, records the dataset checksum and the measured baseline metrics, and switches the gate to `enforced` mode, where the baseline is re-measured in the same job and compared with the candidate.
+The contract in [`specs/v1/contracts/container-layout.json`](../specs/v1/contracts/container-layout.json) defines what the gate accepts. `baseline.commit` pins the merge commit that established the baseline, and the contract records the dataset checksum and the measured baseline metrics of that commit. CI reads `comparison.baseline_ref` from the contract instead of hard-coding the commit in the workflow, verifies that the commit is already contained in `main`, and checks it out next to the candidate. The re-measured baseline must reproduce the recorded dataset checksum, so a changed baseline tree fails the job instead of silently moving the goalposts.
+
+The candidate is compared against the baseline that was re-measured in the same job and on the same runner, so the delta reflects the code change and not the machine. The recorded metrics belong to the machine that produced them, so the drift between the re-measured baseline and the recorded metrics is reported in the comparison result as `baseline_drift` instead of failing the gate. Review that drift when the baseline is re-recorded.
 
 Every benchmark report embeds the host telemetry of the build machine. See the [privacy policy](../PRIVACY.md) for exactly which fields are recorded and how they are handled.
 
@@ -141,6 +144,6 @@ Generated reports never mix with binaries:
 
 ## Not covered yet
 
-- The benchmark non-regression gate. The benchmark job records the measurement, but the recorded baseline is not pinned yet, so the job does not reject a slower candidate.
 - Release publishing. WinGet metadata and release automation are not part of the workflow; publishing is only allowed after every gate above passes.
 - x86 coverage. The measurement contract is x64-only for now.
+- Benchmark topics other than container layout. The contract covers one topic; a new topic needs its own contract, its own benchmark executable, and its own recorded baseline.

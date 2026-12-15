@@ -171,6 +171,17 @@ The `reach-benchmark-x64` preset is a Release x64 build with `REACH_BUILD_BENCHM
 
 The measurement contract is `specs/v1/contracts/container-layout.json`. The report is written to `dist/reach-benchmark-x64/benchmark/` and contains the raw Google Benchmark output, the schema-validated benchmark report, and the host telemetry of the build machine. Every benchmark is single-threaded and measured over at least 10 repetitions after at least 0.5 seconds of warm-up.
 
+The local command records the candidate measurement. The numeric gate runs in CI, where the recorded baseline is re-measured in the same job and on the same runner and the two are compared. To reproduce that comparison locally, measure the baseline checkout next to the candidate and run the comparison script:
+
+```powershell
+python lint/compare_benchmark_reports.py `
+  --contract specs/v1/contracts/container-layout.json `
+  --baseline-report baseline/dist/reach-benchmark-x64/benchmark/benchmark-report.json `
+  --candidate-report dist/reach-benchmark-x64/benchmark/benchmark-report.json `
+  --output dist/reach-benchmark-x64/benchmark/benchmark-comparison.json `
+  --schema specs/v1/benchmark-comparison.schema.json
+```
+
 The telemetry records the operating-system name and version, the CPU model and logical core count, the machine architecture, the operating-system account name, and the Git author name configured on the build machine. See [PRIVACY.md](PRIVACY.md) for how that data is handled.
 
 ## 10. Troubleshooting

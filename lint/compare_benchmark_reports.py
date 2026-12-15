@@ -97,7 +97,9 @@ def evaluate_regression(
 ) -> dict[str, Any]:
 	"""Apply the contract regression rule to one benchmark.
 
-	A regression is only a failure when it exceeds both the relative tolerance
+	The baseline mean is the one measured in the same job and on the same
+	runner, so the delta reflects the code change and not the machine. A
+	regression is only a failure when it exceeds both the relative tolerance
 	and the noise band. A delta inside either threshold is inconclusive, not a
 	failure.
 	"""
@@ -244,7 +246,6 @@ def build_checks(
 	regression_failures: list[str] = []
 
 	for name in sorted(recorded_metrics):
-		recorded = recorded_metrics[name]
 		if name not in candidate_metrics or name not in measured_baseline_metrics:
 			regression_failures.append(
 				f"the benchmark '{name}' is missing from a comparison report"
@@ -255,7 +256,7 @@ def build_checks(
 		measured_baseline = measured_baseline_metrics[name]
 
 		evaluation = evaluate_regression(
-			float(recorded["mean"]),
+			float(measured_baseline["mean"]),
 			float(candidate["mean"]),
 			float(candidate["stddev"]),
 			float(measured_baseline["stddev"]),
@@ -276,8 +277,8 @@ def build_checks(
 		if evaluation["verdict"] == VERDICT_FAILED:
 			regression_failures.append(
 				f"candidate '{name}' regressed by {evaluation['absolute']:.6f} ns "
-				f"({evaluation['relative_percent']:.6f}%) from the recorded baseline "
-				f"{float(recorded['mean']):.6f} ns, which exceeds both the "
+				f"({evaluation['relative_percent']:.6f}%) from the same-job baseline "
+				f"{float(measured_baseline['mean']):.6f} ns, which exceeds both the "
 				f"{tolerance:.6f}% relative threshold "
 				f"({evaluation['relative_threshold']:.6f} ns) and the noise band "
 				f"({evaluation['noise_band']:.6f} ns)"
@@ -297,35 +298,36 @@ def build_checks(
 	)
 	failures.extend(regression_failures)
 
-	measured_failures: list[str] = []
+	drift: dict[str, Any] = {}
 	for name, recorded in sorted(recorded_metrics.items()):
 		if name not in measured_baseline_metrics:
 			continue
 		recorded_mean = float(recorded["mean"])
 		measured_mean = float(measured_baseline_metrics[name]["mean"])
-		drift = abs(measured_mean - recorded_mean)
+		drift_value = abs(measured_mean - recorded_mean)
 		band = multiplier * max(
 			float(recorded["stddev"]), float(measured_baseline_metrics[name]["stddev"])
 		)
-		if drift > band:
-			measured_failures.append(
-				f"baseline '{name}' drifted by {drift:.6f} ns from the recorded "
-				f"{recorded_mean:.6f} ns, which exceeds the {band:.6f} ns noise band"
-			)
-	checks.append(
-		{
-			"name": "baseline_stability",
-			"status": "failed" if measured_failures else "passed",
-			"detail": (
-				"; ".join(measured_failures)
-				if measured_failures
-				else "the same-job baseline re-measurement stays within the noise band"
+		drift[name] = {
+			"absolute": round(drift_value, 6),
+			"relative_percent": round(
+				(drift_value / recorded_mean * 100.0) if recorded_mean else 0.0, 6
 			),
+			"noise_band": round(band, 6),
+			"within_noise_band": drift_value <= band,
 		}
-	)
-	failures.extend(measured_failures)
 
-	return checks, failures, delta, {"noise_band": noise_band, "thresholds": thresholds, "verdicts": verdicts}
+	return (
+		checks,
+		failures,
+		delta,
+		{
+			"noise_band": noise_band,
+			"thresholds": thresholds,
+			"verdicts": verdicts,
+			"drift": drift,
+		},
+	)
 
 
 def build_comparison(
@@ -339,9 +341,9 @@ def build_comparison(
 		baseline_report,
 		candidate_report,
 	)
-	recorded_metrics = contract["baseline"]["metrics"]
 	candidate_metrics = report_metrics(candidate_report)
 	measured_baseline_metrics = report_metrics(baseline_report)
+	recorded_metrics = contract["baseline"]["metrics"]
 
 	return {
 		"schema_version": COMPARISON_SCHEMA_VERSION,
@@ -399,6 +401,7 @@ def build_comparison(
 		"noise_band": detail["noise_band"],
 		"thresholds": detail["thresholds"],
 		"verdicts": detail["verdicts"],
+		"baseline_drift": detail["drift"],
 		"checks": checks,
 		"failure_reasons": failures,
 	}
@@ -473,9 +476,20 @@ def main(argv: Sequence[str] | None = None) -> int:
 		delta = comparison["delta"][name]
 		print(
 			f"  {name}: candidate {comparison['candidate']['metrics'][name]['mean']:.6f} ns "
-			f"baseline {comparison['baseline']['recorded_metrics'][name]['mean']:.6f} ns "
+			f"same-job baseline "
+			f"{comparison['baseline']['measured_metrics'][name]['mean']:.6f} ns "
 			f"delta {delta['absolute']:+.6f} ns ({delta['relative_percent']:+.6f}%) "
 			f"verdict {comparison['verdicts'][name]}"
+		)
+	for name in sorted(comparison["baseline_drift"]):
+		drift = comparison["baseline_drift"][name]
+		print(
+			f"  {name}: baseline re-measured at "
+			f"{comparison['baseline']['measured_metrics'][name]['mean']:.6f} ns, "
+			f"recorded {comparison['baseline']['recorded_metrics'][name]['mean']:.6f} ns, "
+			f"drift {drift['absolute']:.6f} ns ({drift['relative_percent']:.6f}%), "
+			f"noise band {drift['noise_band']:.6f} ns, "
+			f"within band: {str(drift['within_noise_band']).lower()}"
 		)
 	if comparison["status"] != "passed":
 		print("benchmark comparison failed:", file=sys.stderr)

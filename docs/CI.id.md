@@ -15,7 +15,7 @@ Reach menjalankan setiap *push* dan *pull request* ke `main` melalui workflow di
 | `integration-test` | Memasang aplikasi ke `dist/<preset>` lalu menjalankan smoke test yang memvalidasi executable, DLL runtime, dan aset yang ikut dikirim | Tree hasil install tidak valid |
 | `sanitizer-test` | Menjalankan seluruh suite pada `reach-sanitize-x64` dengan AddressSanitizer dan UndefinedBehaviorSanitizer | Muncul temuan sanitizer |
 | `coverage-test` | Mengukur coverage baseline dan kandidat dalam job yang sama lalu membandingkannya | Kandidat turun melebihi toleransi kontrak |
-| `benchmark-test` | Menjalankan benchmark container layout pada `reach-benchmark-x64` dan merekam laporannya | Laporan benchmark hilang, salah bentuk, atau tidak memenuhi kontrak pengukuran |
+| `benchmark-test` | Mengukur baseline dan kandidat dalam job yang sama lalu membandingkannya | Laporan benchmark hilang atau salah bentuk, atau kandidat regresi melewati ambang kontrak |
 | `upload-artifacts-to-gdrive` | Mengunggah laporan test, sanitizer, coverage, dan benchmark ke Google Drive | Upload gagal |
 | `build` | Mengompilasi enam preset (`debug`, `relwithdebinfo`, `release` × `x86`, `x64`) | Ada preset yang gagal dikompilasi |
 
@@ -83,7 +83,7 @@ Untuk meniru gate ini secara lokal, ikuti bagian coverage di [BUILD.md](../BUILD
 
 Job benchmark mengukur **container layout** dari tree widget aplikasi. Aplikasi menata ulang seluruh container akar pada setiap *tick* timer rekaman dan pada setiap perubahan ukuran jendela, sehingga aritmetika container berada di jalur interaktif.
 
-Saat ini job ini berjalan dalam mode `baseline_establishment`: ia mengukur kandidat, merekam laporan, dan **tidak** menggagalkan kandidat. Gate non-regresi numerik ditambahkan pada perubahan lanjutan yang mengunci baseline yang tercatat.
+Job ini berjalan dalam mode `enforced`: ia mengukur kandidat **dan** mengukur ulang baseline yang tercatat dalam job yang sama dan di runner yang sama, lalu keduanya dibandingkan. Kandidat yang terukur lebih lambat menggagalkan job.
 
 Pengukuran memakai preset `reach-benchmark-x64`, yaitu build Release x64 dengan `REACH_BUILD_BENCHMARKS=ON`. Executable benchmark dan aplikasi yang dikirim dikompilasi oleh modul CMake yang sama, `cmake/modules/HandleReleaseFlags.cmake`, sehingga keduanya memakai flag optimasi, arsitektur, dan linker yang identik. Benchmark mengompilasi header produksi di `app/include` dan source produksi di `app/src` yang menentukan tree widget, lalu mengukurnya dengan Google Benchmark:
 
@@ -94,12 +94,15 @@ Pengukuran memakai preset `reach-benchmark-x64`, yaitu build Release x64 dengan 
 | Protokol | Warm-up minimal 0,5 detik, minimal 10 repetisi terukur masing-masing minimal 0,5 detik |
 | Paralelisme | Single-threaded; laporan mencatat `threads: 1` |
 | Dataset | SHA-256 atas path relatif repository dan byte tiap file source dalam scope |
+| Anchor | Baseline yang diukur ulang dalam job yang sama dan di runner yang sama |
 | Toleransi relatif | 2 persen |
 | Noise band | 2 × CV, dinyatakan sebagai deviasi standar terbesar antara kandidat dan baseline same-job |
 | Aturan gagal | Regresi hanya gagal bila melebihi **kedua** toleransi relatif dan noise band |
 | Inconclusive | Delta di dalam salah satu ambang bersifat inconclusive, bukan kegagalan |
 
-Kontrak di [`specs/v1/contracts/container-layout.json`](../specs/v1/contracts/container-layout.json) menetapkan apa yang diterima gate. Selama gate masih membangun baseline, `baseline.commit` memakai placeholder `pending-foundation-merge` dan tidak ada minimum numerik yang ditegakkan. Perubahan lanjutan mengganti placeholder itu dengan commit merge, mencatat checksum dataset dan metrik baseline yang terukur, lalu beralih ke mode `enforced`, di mana baseline diukur ulang dalam job yang sama dan dibandingkan dengan kandidat.
+Kontrak di [`specs/v1/contracts/container-layout.json`](../specs/v1/contracts/container-layout.json) menetapkan apa yang diterima gate. `baseline.commit` mengunci commit merge yang membangun baseline, dan kontrak mencatat checksum dataset serta metrik baseline yang terukur pada commit itu. CI membaca `comparison.baseline_ref` dari kontrak, bukan menulis commit-nya secara hard-coded di workflow, memastikan commit itu sudah ada di `main`, lalu checkout di samping kandidat. Baseline yang diukur ulang harus menghasilkan checksum dataset yang sama dengan yang tercatat, sehingga baseline tree yang berubah menggagalkan job, bukan diam-diam memindahkan target.
+
+Kandidat dibandingkan dengan baseline yang diukur ulang dalam job yang sama dan di runner yang sama, sehingga delta mencerminkan perubahan kode, bukan perubahan mesin. Metrik tercatat milik mesin yang mengukurnya, sehingga selisih antara baseline yang diukur ulang dan metrik tercatat dilaporkan di hasil perbandingan sebagai `baseline_drift`, bukan menggagalkan gate. Selisih itu ditinjau saat baseline direkam ulang.
 
 Setiap laporan benchmark memuat telemetry host mesin build. Lihat [kebijakan privasi](../PRIVACY.md) untuk field yang dicatat dan cara penanganannya.
 
@@ -141,6 +144,6 @@ Laporan hasil build tidak pernah bercampur dengan binary:
 
 ## Belum tercakup
 
-- Gate non-regresi benchmark. Job benchmark merekam pengukurannya, tetapi baseline yang tercatat belum dikunci, sehingga job ini belum menolak kandidat yang lebih lambat.
 - Publikasi rilis. Metadata WinGet dan otomasi rilis belum menjadi bagian workflow; publikasi baru diizinkan setelah semua gate di atas lulus.
 - Coverage x86. Kontrak pengukuran untuk sekarang hanya x64.
+- Topik benchmark selain container layout. Kontrak ini mencakup satu topik; topik baru memerlukan kontrak sendiri, executable benchmark sendiri, dan baseline tercatat sendiri.
