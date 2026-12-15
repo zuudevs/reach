@@ -25,7 +25,7 @@ add_custom_target(lint-version
 		"${_reach_lint_dir}/check_version.py"
 		--root "${CMAKE_SOURCE_DIR}"
 	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-	COMMENT "Checking CMake and vcpkg versions"
+	COMMENT "Checking that every project version source agrees"
 	VERBATIM
 )
 

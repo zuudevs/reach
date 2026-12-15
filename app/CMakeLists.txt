@@ -140,10 +140,16 @@ if(NOT ENABLE_COVERAGE)
 		RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 	)
 
+	# FILES_MATCHING still recreates the directory structure of every
+	# directory it visits, so the build tree's CMakeFiles folder would
+	# otherwise be installed as empty directories next to the runtime
+	# libraries.
 	install(
 		DIRECTORY "$<TARGET_FILE_DIR:reach>/"
 		DESTINATION "${CMAKE_INSTALL_BINDIR}"
-		FILES_MATCHING PATTERN "*.dll"
+		FILES_MATCHING
+			PATTERN "*.dll"
+			PATTERN "CMakeFiles" EXCLUDE
 	)
 
 	install(

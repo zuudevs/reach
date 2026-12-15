@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Check that the CMake project and vcpkg manifest versions agree."""
+"""Check that every version source in the repository agrees.
+
+The sources are the CMake project version, the vcpkg manifest version, the
+Windows Package Manager manifest version, and the Inno Setup installer
+script. The Windows Package Manager correlates an installed package with its
+manifest through the version the installer reports, so a mismatch between
+those sources breaks the upgrade path rather than only the build.
+"""
 
 from __future__ import annotations
 
@@ -15,6 +22,15 @@ _PROJECT_COMMAND = re.compile(r"project\s*\(", re.IGNORECASE)
 _CMAKE_VERSION = re.compile(
     r"(?<![A-Za-z0-9_])VERSION\s+([0-9]+(?:\.[0-9]+){0,3})(?![A-Za-z0-9_])",
     re.IGNORECASE,
+)
+_YAML_VERSION = re.compile(r"^PackageVersion:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
+_YAML_INSTALLER_URL = re.compile(
+    r"^[ \t-]*InstallerUrl:[ \t]*(\S+)[ \t]*$",
+    re.MULTILINE,
+)
+_INNO_VERSION = re.compile(
+    r'^[ \t]*#define[ \t]+MyAppVersion[ \t]+"([^"]+)"[ \t]*$',
+    re.MULTILINE,
 )
 
 
@@ -192,9 +208,57 @@ def _resolve_path(path: Path, root: Path) -> Path:
     return (root / path).resolve()
 
 
+def _read_text(path: Path, description: str) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise VersionCheckError(
+            f"cannot read {description} '{path}': {error}"
+        ) from error
+
+
+def extract_winget_package_version(manifest_file: Path) -> str:
+    """Read the PackageVersion field of a Windows Package Manager manifest."""
+
+    text = _read_text(manifest_file, "WinGet manifest")
+    match = _YAML_VERSION.search(text)
+    if match is None:
+        raise VersionCheckError(
+            f"WinGet manifest '{manifest_file}' has no PackageVersion field"
+        )
+
+    return match.group(1)
+
+
+def extract_winget_installer_url(installer_file: Path) -> str:
+    """Read the InstallerUrl field of a Windows Package Manager manifest."""
+
+    text = _read_text(installer_file, "WinGet installer manifest")
+    match = _YAML_INSTALLER_URL.search(text)
+    if match is None:
+        raise VersionCheckError(
+            f"WinGet installer manifest '{installer_file}' has no InstallerUrl field"
+        )
+
+    return match.group(1)
+
+
+def extract_inno_script_version(script_file: Path) -> str:
+    """Read the MyAppVersion define of an Inno Setup script."""
+
+    text = _read_text(script_file, "Inno Setup script")
+    match = _INNO_VERSION.search(text)
+    if match is None:
+        raise VersionCheckError(
+            f"Inno Setup script '{script_file}' has no MyAppVersion define"
+        )
+
+    return match.group(1)
+
+
 def build_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Compare the root CMake project VERSION with vcpkg.json's version."
+        description="Compare the project version with every version source."
     )
     parser.add_argument(
         "--root",
@@ -216,6 +280,34 @@ def build_argument_parser() -> argparse.ArgumentParser:
         type=Path,
         help="vcpkg manifest to inspect (default: ROOT/vcpkg.json)",
     )
+    parser.add_argument(
+        "--winget-manifest-file",
+        "--winget",
+        dest="winget_manifest_file",
+        type=Path,
+        help=(
+            "WinGet manifest to inspect (default: "
+            "ROOT/packaging/winget/templates/zuudevs.Reach.yaml)"
+        ),
+    )
+    parser.add_argument(
+        "--winget-installer-file",
+        dest="winget_installer_file",
+        type=Path,
+        help=(
+            "WinGet installer manifest to inspect (default: "
+            "ROOT/packaging/winget/templates/zuudevs.Reach.installer.yaml)"
+        ),
+    )
+    parser.add_argument(
+        "--installer-script-file",
+        dest="installer_script_file",
+        type=Path,
+        help=(
+            "Inno Setup script to inspect (default: "
+            "ROOT/packaging/winget/Reach.iss)"
+        ),
+    )
     return parser
 
 
@@ -224,23 +316,58 @@ def main(argv: Sequence[str] | None = None) -> int:
     root = args.root.resolve()
     cmake_file = _resolve_path(args.cmake_file or Path("CMakeLists.txt"), root)
     vcpkg_file = _resolve_path(args.vcpkg_file or Path("vcpkg.json"), root)
+    winget_manifest_file = _resolve_path(
+        args.winget_manifest_file
+        or Path("packaging/winget/templates/zuudevs.Reach.yaml"),
+        root,
+    )
+    winget_installer_file = _resolve_path(
+        args.winget_installer_file
+        or Path("packaging/winget/templates/zuudevs.Reach.installer.yaml"),
+        root,
+    )
+    installer_script_file = _resolve_path(
+        args.installer_script_file or Path("packaging/winget/Reach.iss"),
+        root,
+    )
 
     try:
-        cmake_version = extract_cmake_project_version(cmake_file)
-        vcpkg_version = extract_vcpkg_version(vcpkg_file)
+        versions = {
+            "CMake project": extract_cmake_project_version(cmake_file),
+            "vcpkg manifest": extract_vcpkg_version(vcpkg_file),
+            "WinGet manifest": extract_winget_package_version(winget_manifest_file),
+            "Inno Setup script": extract_inno_script_version(installer_script_file),
+        }
+        installer_url = extract_winget_installer_url(winget_installer_file)
     except VersionCheckError as error:
         print(f"version check failed: {error}", file=sys.stderr)
         return 1
 
-    if cmake_version != vcpkg_version:
-        print(
-            "version check failed: "
-            f"CMake version {cmake_version!r} does not match vcpkg version {vcpkg_version!r}",
-            file=sys.stderr,
+    reference_name = "CMake project"
+    reference_version = versions[reference_name]
+    mismatches = [
+        f"{name} version {version!r} does not match {reference_name} version "
+        f"{reference_version!r}"
+        for name, version in versions.items()
+        if version != reference_version
+    ]
+
+    if f"/v{reference_version}/" not in installer_url:
+        mismatches.append(
+            f"WinGet InstallerUrl {installer_url!r} does not point at the "
+            f"version-specific download path '/v{reference_version}/'"
         )
+
+    if mismatches:
+        print("version check failed:", file=sys.stderr)
+        for mismatch in mismatches:
+            print(f"- {mismatch}", file=sys.stderr)
         return 1
 
-    print(f"version check passed: CMake and vcpkg versions match ({cmake_version})")
+    print(
+        "version check passed: every version source matches "
+        f"({reference_version})"
+    )
     return 0
 
 

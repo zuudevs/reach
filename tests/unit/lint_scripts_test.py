@@ -59,6 +59,25 @@ class LintScriptTest(unittest.TestCase):
                 json.dumps({"name": "reach", "version": "0.1.0"}),
                 encoding="utf-8",
             )
+            template_dir = root / "packaging" / "winget" / "templates"
+            template_dir.mkdir(parents=True)
+            (template_dir / "zuudevs.Reach.yaml").write_text(
+                "PackageIdentifier: zuudevs.Reach\n"
+                "PackageVersion: 0.1.0\n",
+                encoding="utf-8",
+            )
+            (template_dir / "zuudevs.Reach.installer.yaml").write_text(
+                "PackageIdentifier: zuudevs.Reach\n"
+                "PackageVersion: 0.1.0\n"
+                "Installers:\n"
+                "- Architecture: x64\n"
+                "  InstallerUrl: https://example.com/v0.1.0/Reach-0.1.0-x64-setup.exe\n",
+                encoding="utf-8",
+            )
+            (root / "packaging" / "winget" / "Reach.iss").write_text(
+                '#define MyAppVersion "0.1.0"\n',
+                encoding="utf-8",
+            )
 
             result = run_script("check_version.py", "--root", str(root))
 
