@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import re
 import sys
 import tempfile
 import unittest
@@ -34,9 +35,79 @@ ICON_GENERATOR = PACKAGING_DIR / "generate_installer_icon.py"
 PACKAGE_IDENTIFIER = "zuudevs.Reach"
 INSTALLER_SHA256_PLACEHOLDER = "{{INSTALLER_SHA256}}"
 
+# The workflow_run trigger matches its workflow names as glob patterns, so a
+# name that contains a glob metacharacter has to escape it. The Windows
+# Package Manager is not involved here: this is GitHub's own trigger parser.
+GLOB_METACHARACTERS = frozenset("*?[]!+")
+
 
 def read_text(path: Path) -> str:
 	return path.read_text(encoding="utf-8")
+
+
+def extract_workflow_name(workflow: str) -> str:
+	"""Return the ``name:`` of a workflow file."""
+
+	match = re.search(
+		r"^name:[ \t]*(?P<name>.+?)[ \t]*\r?$", workflow, re.MULTILINE
+	)
+	if match is None:
+		raise ValueError("the workflow has no name")
+
+	return match.group("name").strip().strip("\"'")
+
+
+def extract_workflow_run_patterns(workflow: str) -> list[str]:
+	"""Return the workflow names the ``workflow_run`` trigger listens for."""
+
+	lines = workflow.splitlines()
+	in_trigger = False
+	in_list = False
+	patterns: list[str] = []
+
+	for line in lines:
+		stripped = line.strip()
+		if not in_trigger:
+			in_trigger = stripped == "workflow_run:"
+			continue
+		if not in_list:
+			if stripped.startswith("#"):
+				continue
+			in_list = stripped == "workflows:"
+			continue
+		if stripped.startswith("#") or not stripped:
+			continue
+		if not stripped.startswith("- "):
+			break
+		patterns.append(stripped[2:].strip().strip("\"'"))
+
+	if not patterns:
+		raise ValueError("the workflow has no workflow_run trigger")
+
+	return patterns
+
+
+def unescape_glob(pattern: str) -> str:
+	"""Return the literal string a glob pattern matches."""
+
+	return re.sub(r"\\(.)", r"\1", pattern)
+
+
+def has_unescaped_metacharacter(pattern: str) -> bool:
+	"""Report whether the pattern contains a glob metacharacter that is not escaped."""
+
+	escaped = False
+	for character in pattern:
+		if escaped:
+			escaped = False
+			continue
+		if character == "\\":
+			escaped = True
+			continue
+		if character in GLOB_METACHARACTERS:
+			return True
+
+	return False
 
 
 class ReleaseToolsTest(unittest.TestCase):
@@ -334,11 +405,35 @@ class ReleaseToolsTest(unittest.TestCase):
         workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "release.yml")
 
         self.assertIn("workflow_run:", workflow)
-        self.assertIn('- "C++ Build & Test"', workflow)
         self.assertIn("github.event.workflow_run.conclusion", workflow)
         self.assertIn("github.event.workflow_run.event", workflow)
         self.assertIn("github.event.workflow_run.head_branch", workflow)
         self.assertIn("github.event.workflow_run.head_sha", workflow)
+
+    def test_the_release_workflow_triggers_on_the_ci_workflow(self) -> None:
+        ci_workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml")
+        release_workflow = read_text(
+            REPOSITORY_ROOT / ".github" / "workflows" / "release.yml"
+        )
+
+        ci_name = extract_workflow_name(ci_workflow)
+        patterns = extract_workflow_run_patterns(release_workflow)
+
+        self.assertIn(ci_name, [unescape_glob(pattern) for pattern in patterns])
+
+    def test_the_release_workflow_escapes_the_glob_metacharacters(self) -> None:
+        # An unescaped metacharacter makes GitHub fail to parse the
+        # trigger, and the release workflow then never starts.
+        release_workflow = read_text(
+            REPOSITORY_ROOT / ".github" / "workflows" / "release.yml"
+        )
+
+        for pattern in extract_workflow_run_patterns(release_workflow):
+            self.assertFalse(
+                has_unescaped_metacharacter(pattern),
+                f"the workflow_run trigger {pattern!r} contains an unescaped "
+                "glob metacharacter, so GitHub cannot parse the trigger",
+            )
 
     def test_the_release_workflow_resolves_the_tag_before_publishing(self) -> None:
         workflow = read_text(REPOSITORY_ROOT / ".github" / "workflows" / "release.yml")

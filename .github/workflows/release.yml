@@ -3,7 +3,11 @@ name: Release Reach
 on:
   workflow_run:
     workflows:
-      - "C++ Build & Test"
+      # The value is a glob pattern, and "+" is a glob metacharacter, so it
+      # has to be escaped. Without the backslashes the trigger fails to
+      # parse and the workflow never starts. Use single quotes: in a YAML
+      # double-quoted string a backslash would start an escape sequence.
+      - 'C\+\+ Build & Test'
     types:
       - completed
 

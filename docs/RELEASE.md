@@ -165,6 +165,7 @@ Signing is a release-time concern and does not need a change to the application.
 | Symptom | Fix |
 |---|---|
 | The release workflow does not start | The tag push did not trigger the CI workflow, or the CI run failed. Check the tag exists on the remote: `git ls-remote --tags origin`. The `resolve-release` job logs why a run was not eligible. |
+| The release workflow run says "Unknown event" and "Startup failure" | GitHub could not parse the `workflow_run` trigger. The trigger matches workflow names as glob patterns, so a `+` in a workflow name has to be escaped as `\+` in `.github/workflows/release.yml`. The trigger uses single quotes, because a backslash starts an escape sequence inside a YAML double-quoted string. |
 | The release workflow refuses to publish | The tag no longer points at the commit CI measured, or the CI run was not green. Delete and re-create the tag only if it was never published. |
 | `winget validate` reports a checksum mismatch | The manifest was rendered before the installer was rebuilt. Re-render it from the published assets. |
 | `winget validate` reports an unknown `ProductCode` | The `AppId` in `packaging/winget/Reach.iss` names the Add or Remove Programs entry, and Inno Setup appends `_is1` to it. The `ProductCode` in the installer manifest must be that full key name, `zuudevs_Reach_is1`. |

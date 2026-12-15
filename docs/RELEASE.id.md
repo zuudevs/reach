@@ -165,6 +165,7 @@ Pemberian tanda tangan adalah urusan waktu rilis dan tidak perlu perubahan pada 
 | Gejala | Perbaikan |
 |---|---|
 | Workflow rilis tidak dimulai | *Push* tag tidak memicu workflow CI, atau run CI gagal. Pastikan tag ada di remote: `git ls-remote --tags origin`. Job `resolve-release` mencatat alasan sebuah run tidak layak. |
+| Run workflow rilis berbunyi "Unknown event" dan "Startup failure" | GitHub gagal mengurai trigger `workflow_run`. Trigger itu mencocokkan nama workflow sebagai glob pattern, sehingga `+` pada nama workflow harus ditulis sebagai `\+` di `.github/workflows/release.yml`. Trigger memakai tanda kutip tunggal, karena backslash memulai escape sequence di dalam string YAML berkutip ganda. |
 | Workflow rilis menolak menerbitkan | Tag sudah tidak menunjuk commit yang diukur CI, atau run CI tidak hijau. Hapus dan buat ulang tag hanya kalau tag itu belum pernah terbit. |
 | `winget validate` melaporkan checksum tidak cocok | Manifest dirender sebelum installer dibangun ulang. Render ulang dari asset yang sudah terbit. |
 | `winget validate` melaporkan `ProductCode` tidak dikenal | `AppId` di `packaging/winget/Reach.iss` menamai entri Add or Remove Programs, dan Inno Setup menambahkan `_is1` di belakangnya. `ProductCode` di manifest installer harus memakai nama key lengkap itu, yaitu `zuudevs_Reach_is1`. |
