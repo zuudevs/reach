@@ -15,10 +15,11 @@ Reach menjalankan setiap *push* dan *pull request* ke `main` melalui workflow di
 | `integration-test` | Memasang aplikasi ke `dist/<preset>` lalu menjalankan smoke test yang memvalidasi executable, DLL runtime, dan aset yang ikut dikirim | Tree hasil install tidak valid |
 | `sanitizer-test` | Menjalankan seluruh suite pada `reach-sanitize-x64` dengan AddressSanitizer dan UndefinedBehaviorSanitizer | Muncul temuan sanitizer |
 | `coverage-test` | Mengukur coverage baseline dan kandidat dalam job yang sama lalu membandingkannya | Kandidat turun melebihi toleransi kontrak |
-| `upload-artifacts-to-gdrive` | Mengunggah laporan test, sanitizer, dan coverage ke Google Drive | Upload gagal |
+| `benchmark-test` | Menjalankan benchmark container layout pada `reach-benchmark-x64` dan merekam laporannya | Laporan benchmark hilang, salah bentuk, atau tidak memenuhi kontrak pengukuran |
+| `upload-artifacts-to-gdrive` | Mengunggah laporan test, sanitizer, coverage, dan benchmark ke Google Drive | Upload gagal |
 | `build` | Mengompilasi enam preset (`debug`, `relwithdebinfo`, `release` × `x86`, `x64`) | Ada preset yang gagal dikompilasi |
 
-Job `upload-artifacts-to-gdrive` berjalan setelah empat job test dan dilewati dengan *warning* bila secret Google Drive belum dikonfigurasi.
+Job `upload-artifacts-to-gdrive` berjalan setelah lima job test dan dilewati dengan *warning* bila secret Google Drive belum dikonfigurasi.
 
 ## Pemeriksaan lint repository
 
@@ -33,6 +34,10 @@ Job `lint` menjalankan skrip berikut dari `lint/`:
 | `python lint/validate_artifacts.py --schema specs/v1/coverage.schema.json` | Laporan coverage cocok dengan skema laporan coverage v1 |
 | `python lint/validate_coverage_contract.py --contract specs/v1/contracts/coverage-foundation.json` | Kontrak coverage valid |
 | `python lint/validate_artifacts.py --schema specs/v1/coverage-comparison.schema.json` | Hasil perbandingan coverage cocok dengan skema perbandingan v1 |
+| `python lint/validate_artifacts.py --schema specs/v1/benchmark.schema.json` | Laporan benchmark cocok dengan skema laporan benchmark v1 |
+| `python lint/validate_artifacts.py --schema specs/v1/benchmark-comparison.schema.json` | Hasil perbandingan benchmark cocok dengan skema perbandingan v1 |
+| `python lint/validate_artifacts.py --schema specs/v1/host-telemetry.schema.json` | Telemetry host cocok dengan skema telemetry v1 |
+| `python lint/validate_benchmark_contract.py --contract specs/v1/contracts/container-layout.json` | Kontrak pengukuran benchmark valid |
 | `python lint/check_links.py --root .` | Setiap tautan relatif pada dokumentasi Markdown yang ter-*track* menunjuk berkas yang ada |
 | `python lint/check_artifacts.py --root .` | Folder output hanya berisi berkas yang diizinkan oleh kebijakan artifact |
 
@@ -74,6 +79,32 @@ Untuk meniru gate ini secara lokal, ikuti bagian coverage di [BUILD.md](../BUILD
 
 > Pengukuran coverage pada v1 hanya untuk x64: `reach-coverage-x86` bukan preset yang diterima kontrak pengukuran.
 
+## Gate benchmark
+
+Job benchmark mengukur **container layout** dari tree widget aplikasi. Aplikasi menata ulang seluruh container akar pada setiap *tick* timer rekaman dan pada setiap perubahan ukuran jendela, sehingga aritmetika container berada di jalur interaktif.
+
+Saat ini job ini berjalan dalam mode `baseline_establishment`: ia mengukur kandidat, merekam laporan, dan **tidak** menggagalkan kandidat. Gate non-regresi numerik ditambahkan pada perubahan lanjutan yang mengunci baseline yang tercatat.
+
+Pengukuran memakai preset `reach-benchmark-x64`, yaitu build Release x64 dengan `REACH_BUILD_BENCHMARKS=ON`. Executable benchmark dan aplikasi yang dikirim dikompilasi oleh modul CMake yang sama, `cmake/modules/HandleReleaseFlags.cmake`, sehingga keduanya memakai flag optimasi, arsitektur, dan linker yang identik. Benchmark mengompilasi header produksi di `app/include` dan source produksi di `app/src` yang menentukan tree widget, lalu mengukurnya dengan Google Benchmark:
+
+| Aturan | Nilai |
+|---|---|
+| Metrik | `real_time`, dalam nanodetik, makin kecil makin baik |
+| Benchmark | `BM_ContainerLayout/threads:1`, `BM_ContainerMeasure/threads:1` |
+| Protokol | Warm-up minimal 0,5 detik, minimal 10 repetisi terukur masing-masing minimal 0,5 detik |
+| Paralelisme | Single-threaded; laporan mencatat `threads: 1` |
+| Dataset | SHA-256 atas path relatif repository dan byte tiap file source dalam scope |
+| Toleransi relatif | 2 persen |
+| Noise band | 2 × CV, dinyatakan sebagai deviasi standar terbesar antara kandidat dan baseline same-job |
+| Aturan gagal | Regresi hanya gagal bila melebihi **kedua** toleransi relatif dan noise band |
+| Inconclusive | Delta di dalam salah satu ambang bersifat inconclusive, bukan kegagalan |
+
+Kontrak di [`specs/v1/contracts/container-layout.json`](../specs/v1/contracts/container-layout.json) menetapkan apa yang diterima gate. Selama gate masih membangun baseline, `baseline.commit` memakai placeholder `pending-foundation-merge` dan tidak ada minimum numerik yang ditegakkan. Perubahan lanjutan mengganti placeholder itu dengan commit merge, mencatat checksum dataset dan metrik baseline yang terukur, lalu beralih ke mode `enforced`, di mana baseline diukur ulang dalam job yang sama dan dibandingkan dengan kandidat.
+
+Setiap laporan benchmark memuat telemetry host mesin build. Lihat [kebijakan privasi](../PRIVACY.md) untuk field yang dicatat dan cara penanganannya.
+
+Untuk menjalankan pengukuran secara lokal, ikuti bagian benchmark di [BUILD.md](../BUILD.id.md).
+
 ## Upload artifact ke Google Drive
 
 Job `upload-artifacts-to-gdrive` mengunduh artifact yang dihasilkan job-job test lalu menjalankan:
@@ -89,7 +120,7 @@ Konfigurasinya:
 | Kredensial OAuth service | Secret repository `GDRIVE_SERVICE_CREDENTIALS` |
 | Folder tujuan | Secret repository `GDRIVE_FOLDER_ID` |
 | Scope izin | `drive.file` — uploader hanya bisa mengakses folder yang dikonfigurasi dan berkas yang dibuatnya sendiri |
-| Data yang diunggah | Laporan test, laporan sanitizer, ringkasan coverage, JUnit XML, raw profile LLVM, dan hasil perbandingan baseline versus kandidat |
+| Data yang diunggah | Laporan test, laporan sanitizer, ringkasan coverage, JUnit XML, raw profile LLVM, laporan benchmark beserta telemetry host, dan hasil perbandingan baseline versus kandidat |
 
 Bila secret belum ada, job menulis *warning* dan melewati upload, bukan menggagalkan pipeline.
 
@@ -104,11 +135,12 @@ Laporan hasil build tidak pernah bercampur dengan binary:
 | `dist/<preset>/test-results/` | Laporan test JSON dan JUnit XML |
 | `dist/<preset>/coverage/` | Laporan coverage JSON, data LCOV, JUnit XML, berkas `.profraw` mentah, JSON hasil perbandingan |
 | `dist/<preset>/sanitizer/` | Laporan sanitizer JSON, JUnit XML, dan log CTest |
+| `dist/<preset>/benchmark/` | Output mentah Google Benchmark, laporan benchmark JSON, JSON hasil perbandingan |
 
 `lint/check_artifacts.py` menggagalkan build bila ada `.exe`, `.dll`, atau `.pdb` di salah satu folder itu, sehingga binary basi tidak pernah disalahartikan sebagai hasil terbaru.
 
 ## Belum tercakup
 
-- Gate benchmark. Belum ada executable benchmark yang ditambahkan ke CMake, dan repository belum memiliki kontrak pengukuran maupun skema hasil benchmark.
+- Gate non-regresi benchmark. Job benchmark merekam pengukurannya, tetapi baseline yang tercatat belum dikunci, sehingga job ini belum menolak kandidat yang lebih lambat.
 - Publikasi rilis. Metadata WinGet dan otomasi rilis belum menjadi bagian workflow; publikasi baru diizinkan setelah semua gate di atas lulus.
 - Coverage x86. Kontrak pengukuran untuk sekarang hanya x64.

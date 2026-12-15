@@ -79,72 +79,7 @@ if(CLANG_TIDY_EXE AND TARGET reach)
 endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-	if(CMAKE_CXX_COMPILER_TARGET MATCHES "^i686")
-		# Clang does not advertise standard coroutine support for 32-bit
-		# Microsoft targets because its implementation is incomplete. C++/WinRT
-		# includes the standard coroutine types unconditionally, while Reach does
-		# not use coroutine syntax, so expose the MSVC STL types it requires.
-		target_compile_definitions(reach PRIVATE __cpp_lib_coroutine=201902L)
-
-		set(_arch_release_flags -msse2 -mfpmath=sse)
-	else()
-		set(_arch_release_flags -march=x86-64-v3)
-	endif()
-
-	target_compile_options(reach
-		PRIVATE
-			-Wall
-			-Wextra
-			-Wpedantic
-			-fno-rtti
-			$<$<CONFIG:Debug>:
-				-O0
-				-g
-				-gcodeview
-			>
-			$<$<CONFIG:RelWithDebInfo>:
-				-O2
-				-g
-				-gcodeview
-				-flto=thin
-				-fno-math-errno
-				-DNDEBUG
-				${_arch_release_flags}
-			>
-			$<$<CONFIG:Release>:
-				-O3
-				-flto=thin
-				-fno-math-errno
-				-fmerge-all-constants
-				-fomit-frame-pointer
-				-DNDEBUG
-				${_arch_release_flags}
-			>
-	)
-
-	if(WIN32)
-		target_link_options(reach
-			PRIVATE
-				-fuse-ld=lld
-				-Wl,/INCREMENTAL:NO
-				-Wl,/BREPRO
-				$<$<CONFIG:Debug>:
-					-Wl,/DEBUG:GHASH
-				>
-				$<$<CONFIG:RelWithDebInfo>:
-					-Wl,/DEBUG:GHASH
-					-Wl,/OPT:REF
-					-Wl,/OPT:ICF
-					-Wl,/lldltocache:${CMAKE_BINARY_DIR}/lto.cache
-				>
-				$<$<CONFIG:Release>:
-					-Wl,/OPT:REF
-					-Wl,/OPT:ICF
-					-Wl,/lldltocache:${CMAKE_BINARY_DIR}/lto.cache
-					-Wl,/SUBSYSTEM:WINDOWS,/ENTRY:mainCRTStartup
-				>
-		)
-	endif()
+	reach_apply_release_options(reach WINDOWS_SUBSYSTEM)
 endif()
 
 target_precompile_headers(reach

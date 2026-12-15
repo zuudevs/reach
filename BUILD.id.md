@@ -57,7 +57,7 @@ Dideklarasikan di `vcpkg.json` dan dipasang otomatis oleh vcpkg dalam manifest m
 | sdl3-ttf | Render teks |
 | sdl3-image | Dekode SVG dan gambar |
 | gtest | Unit test |
-| benchmark | Harness benchmark; belum ada executable benchmark yang ditambahkan |
+| benchmark | Harness Google Benchmark untuk pengukuran container layout |
 
 Tidak ada versi yang di-*pin* di `vcpkg.json`, jadi vcpkg memakai baseline terkini tiap port untuk triplet yang dipilih.
 
@@ -76,6 +76,7 @@ Semua preset ada di `CMakePresets.json` dan memakai generator Ninja. Output buil
 | `reach-coverage-x86` | x86 | Debug | `ENABLE_COVERAGE=ON` | Pengukuran coverage; kontrak hanya menerima x64 |
 | `reach-coverage-x64` | x64 | Debug | `ENABLE_COVERAGE=ON` | Pengukuran coverage dengan preset yang diterima kontrak |
 | `reach-sanitize-x64` | x64 | RelWithDebInfo | `ENABLE_SANITIZERS=ON` | Uji kebenaran dengan ASan/UBSan |
+| `reach-benchmark-x64` | x64 | Release | `REACH_BUILD_BENCHMARKS=ON` | Pengukuran benchmark container layout |
 
 ## 5. Configure, build, test
 
@@ -91,6 +92,7 @@ Repository ini juga menyediakan target laporan dan lint:
 cmake --build --preset reach-debug-x64 --target unit-test-report
 cmake --build --preset reach-release-x64 --target integration-test-report
 cmake --build --preset reach-sanitize-x64 --target sanitizer-test-report
+cmake --build --preset reach-benchmark-x64 --target benchmark-test-report
 cmake --build --preset reach-debug-x64 --target format_check
 cmake --build --preset reach-debug-x64 --target tidy
 cmake --build --preset reach-debug-x64 --target lint
@@ -104,8 +106,9 @@ Target `lint` membutuhkan paket Python dari `requirements.txt`.
 |---|---|---|
 | `ENABLE_COVERAGE` | `OFF` | Instrumentasi dan laporan coverage berbasis source LLVM |
 | `ENABLE_SANITIZERS` | `OFF` | AddressSanitizer dan UndefinedBehaviorSanitizer |
+| `REACH_BUILD_BENCHMARKS` | `OFF` | Build executable pengukuran Google Benchmark |
 
-Keduanya didefinisikan di `cmake/modules/Options.cmake`. Preset sudah menyetelnya; Anda juga bisa menyetel langsung, misalnya `cmake --preset reach-debug-x64 -DENABLE_SANITIZERS=ON`.
+Ketiganya didefinisikan di `cmake/modules/Options.cmake`. Preset sudah menyetelnya; Anda juga bisa menyetel langsung, misalnya `cmake --preset reach-debug-x64 -DENABLE_SANITIZERS=ON`.
 
 ## 7. Install dan menjalankan
 
@@ -157,7 +160,20 @@ python lint/compare_coverage_reports.py --contract specs/v1/contracts/coverage-f
 
 Pengukuran coverage pada v1 hanya untuk x64: `reach-coverage-x86` bukan preset yang diterima kontrak pengukuran. Gate-nya dijelaskan di [docs/CI.md](docs/CI.id.md).
 
-## 9. Pemecahan masalah
+## 9. Benchmark secara lokal
+
+```powershell
+cmake --preset reach-benchmark-x64
+cmake --build --preset reach-benchmark-x64 --target benchmark-test-report
+```
+
+Preset `reach-benchmark-x64` adalah build Release x64 dengan `REACH_BUILD_BENCHMARKS=ON`. Executable benchmark dan aplikasi yang dikirim dikompilasi oleh modul CMake yang sama, `cmake/modules/HandleReleaseFlags.cmake`, sehingga keduanya memakai flag optimasi, arsitektur, dan linker yang identik.
+
+Kontrak pengukurannya adalah `specs/v1/contracts/container-layout.json`. Laporan ditulis ke `dist/reach-benchmark-x64/benchmark/` dan berisi output mentah Google Benchmark, laporan benchmark yang sudah divalidasi terhadap schema, serta telemetry host mesin build. Semua benchmark berjalan single-threaded dan diukur pada minimal 10 repetisi setelah warm-up minimal 0,5 detik.
+
+Telemetry mencatat nama dan versi sistem operasi, model CPU dan jumlah core logis, arsitektur mesin, nama akun sistem operasi, serta nama author Git yang terkonfigurasi di mesin build. Lihat [PRIVACY.md](PRIVACY.md) untuk penjelasan penanganan data tersebut.
+
+## 10. Pemecahan masalah
 
 | Gejala | Perbaikan |
 |---|---|

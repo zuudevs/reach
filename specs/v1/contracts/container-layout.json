@@ -1,0 +1,129 @@
+{
+  "schema_version": "v1.0.0",
+  "contract_id": "reach-container-layout-benchmark-v1",
+  "topic": "container-layout",
+  "measurement_kind": "benchmark",
+  "objective": "Measure the cost of laying out the Reach application widget tree with the production container implementation, and reject candidates that make the layout measurably slower. The application re-lays out the whole root container on every recording-timer tick and on every window resize, so the container arithmetic is on the interactive path.",
+  "metric": {
+    "name": "real_time",
+    "unit": "ns"
+  },
+  "dataset": {
+    "name": "Reach container layout benchmark over the application widget tree",
+    "checksum": "sha256 over each scoped file's repository-relative path and the bytes of the working-tree checkout; the baseline identity checksum is recorded in baseline.dataset_checksum",
+    "scope": [
+      "app/include/widgets/container.hpp",
+      "app/include/widgets/drawable.hpp",
+      "app/include/widgets/bound.hpp",
+      "app/include/widgets/label.hpp",
+      "app/include/utils/algo.hpp",
+      "app/include/ui/window_bar.hpp",
+      "app/include/ui/atlas_button.hpp",
+      "app/include/ui/volume_slider.hpp",
+      "app/src/main.cpp",
+      "benchmarks/container_layout_benchmark/**"
+    ],
+    "source_scope": [
+      "app/include",
+      "app/src",
+      "benchmarks/container_layout_benchmark"
+    ]
+  },
+  "baseline": {
+    "commit": "pending-foundation-merge",
+    "dataset_checksum": null,
+    "metrics": null,
+    "policy": "The merge commit of the benchmark-foundation change establishes the recorded baseline. Its exact commit, dataset checksum, and measured metrics must be recorded in a follow-up contract update before a numeric gate is enforced. Re-recording the baseline requires an explicit contract update that changes baseline.commit, baseline.dataset_checksum, baseline.metrics, and the gate minimums together, and a review from the code owner of this contract."
+  },
+  "candidate": {
+    "policy": "The candidate must use the same benchmark preset, compiler, source scope, and measurement protocol as the recorded baseline. The candidate dataset checksum may differ from the baseline checksum because candidate source changes are allowed; the candidate is compared by the measured mean of every recorded repetition."
+  },
+  "environment": {
+    "presets": [
+      "reach-benchmark-x64"
+    ],
+    "build_types": [
+      "Release"
+    ],
+    "compiler": {
+      "id": "Clang",
+      "version_prefix": "23.1."
+    },
+    "architectures": [
+      "x64"
+    ],
+    "flags": [
+      "-O3",
+      "-flto=thin",
+      "-fno-math-errno",
+      "-fmerge-all-constants",
+      "-fomit-frame-pointer",
+      "-DNDEBUG",
+      "-march=x86-64-v3"
+    ],
+    "cache_state": "Warm dependency restore is allowed; every measured repetition starts from a clean process and the benchmark executable is not rebuilt between the baseline and the candidate measurement."
+  },
+  "protocol": {
+    "warm_up": "At least 0.5 seconds of warm-up runs before the measured repetitions of every benchmark.",
+    "repetitions": 10,
+    "duration": "At least 0.5 seconds per measured repetition, so every benchmark reports at least 10 measured repetitions.",
+    "cache_assumption": "Dependency binaries may be restored from the CI cache; no application state or previous benchmark result is reused between the baseline and the candidate measurement, and the baseline tree is measured in the same job and runner as the candidate."
+  },
+  "noise_band": "Two times the coefficient of variation of the measured repetitions, expressed as the larger of the candidate and the same-job baseline standard deviation. A delta inside the noise band is inconclusive, not a failure.",
+  "minimum_meaningful_delta": "2 percent relative, and the absolute regression must also exceed the 2 x CV noise band. A regression is only a failure when it exceeds both thresholds.",
+  "secondary_regression_limits": [
+    "Every benchmark in the contract must be present in the candidate report.",
+    "The recorded baseline must be re-measured in the same job and runner and must stay within the noise band of the recorded baseline.",
+    "The measurement must stay single-threaded.",
+    "No binary file may be present in the benchmark output directory."
+  ],
+  "comparison": {
+    "mode": "same_job_baseline_and_candidate",
+    "baseline_ref": "pending-foundation-merge",
+    "relative_tolerance_percent": 2.0,
+    "noise_band_multiplier": 2.0,
+    "requirements": [
+      "The baseline and candidate are measured in the same CI job and on the same runner.",
+      "Both measurements use the reach-benchmark-x64 preset, the same Clang 23.1.x toolchain, and the same source scope.",
+      "Both measurements use the same protocol: at least 0.5 seconds of warm-up and at least 10 measured repetitions of at least 0.5 seconds each.",
+      "The benchmark executable and the production headers it compiles use the same optimization, architecture, and linker flags as the shipped application.",
+      "Both measurements are single-threaded.",
+      "CI reads comparison.baseline_ref from this contract instead of pinning the baseline commit in the workflow.",
+      "The recorded baseline commit must already be an ancestor of the candidate.",
+      "The re-measured baseline dataset checksum must equal baseline.dataset_checksum."
+    ],
+    "fail_conditions": [
+      "A candidate benchmark regresses by more than comparison.relative_tolerance_percent and by more than the comparison.noise_band_multiplier noise band.",
+      "A candidate benchmark mean is below the absolute minimum of the benchmark gate.",
+      "The re-measured baseline drifts from the recorded baseline by more than the noise band.",
+      "The re-measured baseline dataset checksum does not equal baseline.dataset_checksum.",
+      "The baseline or candidate report does not match the contract environment, preset, architecture, compiler, or protocol.",
+      "A candidate benchmark is missing from the candidate report."
+    ]
+  },
+  "gates": [
+    {
+      "name": "container-layout",
+      "mode": "baseline_establishment",
+      "presets": [
+        "reach-benchmark-x64"
+      ],
+      "command": "cmake --build build/reach-benchmark-x64 --target benchmark-test-report",
+      "benchmarks": [
+        "BM_ContainerLayout/threads:1",
+        "BM_ContainerMeasure/threads:1"
+      ],
+      "requirement": "The benchmark report is generated and schema-valid, it records the host telemetry, and it measures every contract benchmark with at least 10 single-threaded repetitions after at least 0.5 seconds of warm-up. This gate records the baseline; it does not fail a candidate."
+    }
+  ],
+  "artifacts": {
+    "container-layout": {
+      "benchmark_report": "dist/<preset>/benchmark/benchmark-report.json",
+      "raw_benchmark_output": "dist/<preset>/benchmark/benchmark-raw.json",
+      "baseline_benchmark_report": "baseline/dist/<preset>/benchmark/benchmark-report.json",
+      "comparison_report": "dist/<preset>/benchmark/benchmark-comparison.json"
+    }
+  },
+  "result_schema": "specs/v1/benchmark.schema.json",
+  "comparison_result_schema": "specs/v1/benchmark-comparison.schema.json"
+}

@@ -57,7 +57,7 @@ Declared in `vcpkg.json` and installed automatically by vcpkg in manifest mode:
 | sdl3-ttf | Text rendering |
 | sdl3-image | SVG and image decoding |
 | gtest | Unit tests |
-| benchmark | Benchmark harness; no benchmark executable is wired up yet |
+| benchmark | Google Benchmark harness for the container layout measurement |
 
 No versions are pinned in `vcpkg.json`, so vcpkg resolves the current baseline of each port for the selected triplet.
 
@@ -76,6 +76,7 @@ Every preset lives in `CMakePresets.json` and uses the Ninja generator. Build ou
 | `reach-coverage-x86` | x86 | Debug | `ENABLE_COVERAGE=ON` | Coverage measurement; the contract only accepts x64 |
 | `reach-coverage-x64` | x64 | Debug | `ENABLE_COVERAGE=ON` | Coverage measurement with the contract-accepted preset |
 | `reach-sanitize-x64` | x64 | RelWithDebInfo | `ENABLE_SANITIZERS=ON` | ASan/UBSan correctness run |
+| `reach-benchmark-x64` | x64 | Release | `REACH_BUILD_BENCHMARKS=ON` | Container layout benchmark measurement |
 
 ## 5. Configure, build, test
 
@@ -91,6 +92,7 @@ The repository also exposes report and lint targets:
 cmake --build --preset reach-debug-x64 --target unit-test-report
 cmake --build --preset reach-release-x64 --target integration-test-report
 cmake --build --preset reach-sanitize-x64 --target sanitizer-test-report
+cmake --build --preset reach-benchmark-x64 --target benchmark-test-report
 cmake --build --preset reach-debug-x64 --target format_check
 cmake --build --preset reach-debug-x64 --target tidy
 cmake --build --preset reach-debug-x64 --target lint
@@ -104,8 +106,9 @@ The `lint` target needs the Python packages from `requirements.txt`.
 |---|---|---|
 | `ENABLE_COVERAGE` | `OFF` | LLVM source-based coverage instrumentation and reports |
 | `ENABLE_SANITIZERS` | `OFF` | AddressSanitizer and UndefinedBehaviorSanitizer |
+| `REACH_BUILD_BENCHMARKS` | `OFF` | Build the Google Benchmark measurement executables |
 
-Both are defined in `cmake/modules/Options.cmake`. The presets set them for you; you can also pass them directly, for example `cmake --preset reach-debug-x64 -DENABLE_SANITIZERS=ON`.
+All three are defined in `cmake/modules/Options.cmake`. The presets set them for you; you can also pass them directly, for example `cmake --preset reach-debug-x64 -DENABLE_SANITIZERS=ON`.
 
 ## 7. Install and run
 
@@ -157,7 +160,20 @@ python lint/compare_coverage_reports.py --contract specs/v1/contracts/coverage-f
 
 Coverage measurement is x64-only in v1: `reach-coverage-x86` is not a preset accepted by the measurement contract. The gate itself is described in [docs/CI.md](docs/CI.md).
 
-## 9. Troubleshooting
+## 9. Benchmark locally
+
+```powershell
+cmake --preset reach-benchmark-x64
+cmake --build --preset reach-benchmark-x64 --target benchmark-test-report
+```
+
+The `reach-benchmark-x64` preset is a Release x64 build with `REACH_BUILD_BENCHMARKS=ON`. The benchmark executables and the shipped application are compiled by the same CMake module, `cmake/modules/HandleReleaseFlags.cmake`, so both use identical optimization, architecture, and linker flags.
+
+The measurement contract is `specs/v1/contracts/container-layout.json`. The report is written to `dist/reach-benchmark-x64/benchmark/` and contains the raw Google Benchmark output, the schema-validated benchmark report, and the host telemetry of the build machine. Every benchmark is single-threaded and measured over at least 10 repetitions after at least 0.5 seconds of warm-up.
+
+The telemetry records the operating-system name and version, the CPU model and logical core count, the machine architecture, the operating-system account name, and the Git author name configured on the build machine. See [PRIVACY.md](PRIVACY.md) for how that data is handled.
+
+## 10. Troubleshooting
 
 | Symptom | Fix |
 |---|---|

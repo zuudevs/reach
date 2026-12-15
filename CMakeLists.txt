@@ -25,6 +25,7 @@ file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/.temp" TEMP_DIR)
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleClangFormat.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleClangTidy.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleLint.cmake")
+include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleReleaseFlags.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleRuntimeCopy.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleSanitizers.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleCoverage.cmake")
@@ -35,6 +36,12 @@ add_subdirectory("${CMAKE_SOURCE_DIR}/app")
 
 add_subdirectory("${CMAKE_SOURCE_DIR}/tests/unit")
 add_subdirectory("${CMAKE_SOURCE_DIR}/tests/integration")
+
+if(REACH_BUILD_BENCHMARKS)
+	include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleBenchmarks.cmake")
+	add_subdirectory("${CMAKE_SOURCE_DIR}/benchmarks")
+	reach_add_benchmark_test_report_target()
+endif()
 
 include("${CMAKE_SOURCE_DIR}/cmake/modules/HandleTests.cmake")
 

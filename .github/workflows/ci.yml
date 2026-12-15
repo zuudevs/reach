@@ -29,7 +29,7 @@ jobs:
         shell: pwsh
         run: |
           $files = @(
-            Get-ChildItem -Path app,tests -Recurse -File |
+            Get-ChildItem -Path app,tests,benchmarks -Recurse -File |
               Where-Object { $_.Extension -in ".cpp", ".hpp" }
           )
           if ($files.Count -eq 0) {
@@ -73,6 +73,18 @@ jobs:
 
       - name: Validate coverage comparison schema
         run: python lint/validate_artifacts.py --schema specs/v1/coverage-comparison.schema.json
+
+      - name: Validate benchmark schema
+        run: python lint/validate_artifacts.py --schema specs/v1/benchmark.schema.json
+
+      - name: Validate benchmark comparison schema
+        run: python lint/validate_artifacts.py --schema specs/v1/benchmark-comparison.schema.json
+
+      - name: Validate host telemetry schema
+        run: python lint/validate_artifacts.py --schema specs/v1/host-telemetry.schema.json
+
+      - name: Validate benchmark contract
+        run: python lint/validate_benchmark_contract.py --contract specs/v1/contracts/container-layout.json
 
       - name: Check relative Markdown links
         run: python lint/check_links.py --root .
@@ -324,6 +336,51 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  benchmark-test:
+    name: benchmark-test (reach-benchmark-x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        shell: bash
+        run: pip install -r requirements.txt
+
+      - name: Set up Windows toolchain
+        uses: ./.github/actions/setup-windows
+
+      - name: Configure CMake
+        run: cmake --preset reach-benchmark-x64
+
+      - name: Build benchmark
+        run: cmake --build build/reach-benchmark-x64
+
+      - name: Run clang-tidy over the benchmark sources
+        run: cmake --build build/reach-benchmark-x64 --target tidy-benchmark
+
+      - name: Run benchmark and generate the benchmark report
+        run: cmake --build build/reach-benchmark-x64 --target benchmark-test-report
+
+      - name: Check report output policy
+        id: artifact_check
+        if: always()
+        run: python lint/check_artifacts.py --root .
+
+      - name: Upload benchmark report
+        if: always() && steps.artifact_check.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-report-reach-benchmark-x64
+          path: dist/reach-benchmark-x64/benchmark
+          if-no-files-found: error
+          retention-days: 14
+
   upload-artifacts-to-gdrive:
     name: upload artifacts to Google Drive
     needs:
@@ -331,6 +388,7 @@ jobs:
       - integration-test
       - sanitizer-test
       - coverage-test
+      - benchmark-test
     if: ${{ always() && !cancelled() }}
     runs-on: windows-latest
     permissions:

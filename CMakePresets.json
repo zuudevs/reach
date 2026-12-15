@@ -121,6 +121,14 @@
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Release"
 			}
+		},
+		{
+			"name": "reach-benchmark-x64",
+			"displayName": "Reach Benchmark (x64)",
+			"inherits": "reach-release-x64",
+			"cacheVariables": {
+				"REACH_BUILD_BENCHMARKS": "ON"
+			}
 		}
 	],
 	"buildPresets": [
@@ -168,6 +176,11 @@
 			"name": "reach-release-x64",
 			"configurePreset": "reach-release-x64",
 			"displayName": "Reach Release (x64)"
+		},
+		{
+			"name": "reach-benchmark-x64",
+			"configurePreset": "reach-benchmark-x64",
+			"displayName": "Reach Benchmark (x64)"
 		}
 	],
 	"workflowPresets": []
