@@ -340,8 +340,41 @@ jobs:
     name: benchmark-test (reach-benchmark-x64)
     runs-on: windows-latest
     steps:
+      - name: Configure git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf true
+
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read benchmark baseline reference
+        id: benchmark_baseline
+        shell: pwsh
+        run: |
+          $contract = Get-Content "specs/v1/contracts/container-layout.json" -Raw | ConvertFrom-Json
+          "ref=$($contract.comparison.baseline_ref)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Verify benchmark baseline reference
+        shell: pwsh
+        run: |
+          $baselineRef = "${{ steps.benchmark_baseline.outputs.ref }}"
+          git merge-base --is-ancestor $baselineRef origin/main
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "The recorded benchmark baseline '$baselineRef' is not contained in main."
+            exit 1
+          }
+
+      - name: Checkout benchmark baseline
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.benchmark_baseline.outputs.ref }}
+          path: baseline
+
+      - name: Exclude the baseline checkout from the candidate tree
+        shell: pwsh
+        run: Add-Content -Path .git/info/exclude -Value "baseline/"
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -364,13 +397,44 @@ jobs:
       - name: Run clang-tidy over the benchmark sources
         run: cmake --build build/reach-benchmark-x64 --target tidy-benchmark
 
+      - name: Configure benchmark baseline
+        if: always()
+        run: >
+          cmake --preset reach-benchmark-x64
+          -S baseline
+          -B baseline/build/reach-benchmark-x64
+
+      - name: Build benchmark baseline
+        if: always()
+        run: cmake --build baseline/build/reach-benchmark-x64
+
+      - name: Measure benchmark baseline
+        if: always()
+        run: cmake --build baseline/build/reach-benchmark-x64 --target benchmark-test-report
+
       - name: Run benchmark and generate the benchmark report
+        if: always()
         run: cmake --build build/reach-benchmark-x64 --target benchmark-test-report
+
+      - name: Compare baseline and candidate benchmark
+        if: always()
+        run: >
+          python lint/compare_benchmark_reports.py
+          --contract specs/v1/contracts/container-layout.json
+          --baseline-report baseline/dist/reach-benchmark-x64/benchmark/benchmark-report.json
+          --candidate-report dist/reach-benchmark-x64/benchmark/benchmark-report.json
+          --output dist/reach-benchmark-x64/benchmark/benchmark-comparison.json
+          --schema specs/v1/benchmark-comparison.schema.json
+          --candidate-commit "${{ github.sha }}"
 
       - name: Check report output policy
         id: artifact_check
         if: always()
-        run: python lint/check_artifacts.py --root .
+        run: |
+          python lint/check_artifacts.py --root .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python lint/check_artifacts.py --root . --dist-dir baseline/dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload benchmark report
         if: always() && steps.artifact_check.outcome == 'success'
@@ -378,6 +442,15 @@ jobs:
         with:
           name: benchmark-report-reach-benchmark-x64
           path: dist/reach-benchmark-x64/benchmark
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload benchmark baseline report
+        if: always() && steps.artifact_check.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-report-reach-benchmark-x64-baseline
+          path: baseline/dist/reach-benchmark-x64/benchmark
           if-no-files-found: error
           retention-days: 14
 
