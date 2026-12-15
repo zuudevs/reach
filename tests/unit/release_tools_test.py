@@ -61,11 +61,12 @@ class ReleaseToolsTest(unittest.TestCase):
         self.assertEqual(exit_code, 0)
 
     def test_the_version_check_rejects_a_mismatched_manifest(self) -> None:
+        version = check_version.extract_winget_package_version(VERSION_MANIFEST)
         with tempfile.TemporaryDirectory() as temporary_directory:
             manifest = Path(temporary_directory) / "manifest.yaml"
             manifest.write_text(
                 read_text(VERSION_MANIFEST).replace(
-                    "PackageVersion: 0.1.0", "PackageVersion: 9.9.9"
+                    f"PackageVersion: {version}", "PackageVersion: 9.9.9"
                 ),
                 encoding="utf-8",
             )
@@ -85,11 +86,12 @@ class ReleaseToolsTest(unittest.TestCase):
     def test_the_version_check_rejects_an_installer_url_for_another_version(
         self,
     ) -> None:
+        version = check_version.extract_winget_package_version(VERSION_MANIFEST)
         with tempfile.TemporaryDirectory() as temporary_directory:
             manifest = Path(temporary_directory) / "installer.yaml"
             manifest.write_text(
                 read_text(INSTALLER_MANIFEST).replace(
-                    "/v0.1.0/", "/v9.9.9/"
+                    f"/v{version}/", "/v9.9.9/"
                 ),
                 encoding="utf-8",
             )
@@ -143,7 +145,10 @@ class ReleaseToolsTest(unittest.TestCase):
 
     def test_the_winget_manifests_share_their_identity(self) -> None:
         identifier = f"PackageIdentifier: {PACKAGE_IDENTIFIER}"
-        version = f"PackageVersion: 0.1.0"
+        version = (
+            f"PackageVersion: "
+            f"{check_version.extract_winget_package_version(VERSION_MANIFEST)}"
+        )
 
         for manifest in (VERSION_MANIFEST, LOCALE_MANIFEST, INSTALLER_MANIFEST):
             text = read_text(manifest)
@@ -226,9 +231,10 @@ class ReleaseToolsTest(unittest.TestCase):
         self.assertTrue((REPOSITORY_ROOT / "assets" / "images" / "logo.svg").is_file())
 
     def test_the_renderer_fills_the_release_time_values(self) -> None:
+        version = check_version.extract_winget_package_version(VERSION_MANIFEST)
         with tempfile.TemporaryDirectory() as temporary_directory:
             directory = Path(temporary_directory)
-            installer = directory / "Reach-0.1.0-x64-setup.exe"
+            installer = directory / f"Reach-{version}-x64-setup.exe"
             installer.write_bytes(b"installer payload")
             output = directory / "winget"
 
@@ -236,7 +242,7 @@ class ReleaseToolsTest(unittest.TestCase):
                 WINGET_TEMPLATE_DIR,
                 output,
                 installer,
-                "0.1.0",
+                version,
             )
 
             self.assertEqual(len(written), 3)
@@ -254,7 +260,7 @@ class ReleaseToolsTest(unittest.TestCase):
                 encoding="utf-8"
             )
             self.assertIn(
-                "ReleaseNotes: https://github.com/zuudevs/reach/releases/tag/v0.1.0",
+                f"ReleaseNotes: https://github.com/zuudevs/reach/releases/tag/v{version}",
                 locale,
             )
             self.assertNotIn(
@@ -263,9 +269,11 @@ class ReleaseToolsTest(unittest.TestCase):
             )
 
     def test_the_renderer_rejects_a_version_mismatch(self) -> None:
+        version = check_version.extract_winget_package_version(VERSION_MANIFEST)
+        other = "9.9.9" if version != "9.9.9" else "8.8.8"
         with tempfile.TemporaryDirectory() as temporary_directory:
             directory = Path(temporary_directory)
-            installer = directory / "Reach-1.0.0-x64-setup.exe"
+            installer = directory / f"Reach-{other}-x64-setup.exe"
             installer.write_bytes(b"installer payload")
 
             with self.assertRaises(render_winget_manifest.ManifestRenderError):
@@ -273,7 +281,7 @@ class ReleaseToolsTest(unittest.TestCase):
                     WINGET_TEMPLATE_DIR,
                     directory / "winget",
                     installer,
-                    "1.0.0",
+                    other,
                 )
 
     def test_the_renderer_rejects_a_missing_installer(self) -> None:

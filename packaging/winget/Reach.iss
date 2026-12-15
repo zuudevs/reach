@@ -23,7 +23,7 @@
 #define MyAppName "Reach"
 #define MyAppPublisher "zuudevs"
 #define MyAppURL "https://github.com/zuudevs/reach"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "1.0.0"
 #define MyAppExeName "reach.exe"
 #define MyReleasePreset "reach-release-x64"
 

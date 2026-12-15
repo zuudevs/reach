@@ -36,6 +36,12 @@ To **run** Reach: Windows 10 or 11 (x64 recommended).
 
 To **build** it: Windows 10/11, [CMake](https://cmake.org/) 4.4.4, [Ninja](https://ninja-build.org/), [Clang](https://clang.llvm.org/) 23.1.3, [Python](https://www.python.org/) 3.12, and [vcpkg](https://vcpkg.io/) with `VCPKG_ROOT` pointing at it. Full setup: [BUILD.md](BUILD.md).
 
+## Install
+
+Reach is published on the [releases page](https://github.com/zuudevs/reach/releases). Download `Reach-<version>-x64-setup.exe` and run it: the installer installs per user, creates a Start Menu shortcut, and registers an uninstaller. A portable archive is published next to it for anyone who prefers to unpack it and run `bin\reach.exe` directly.
+
+The installer is **not code-signed**, so Windows SmartScreen shows an "unrecognised publisher" warning the first time it runs. Choose "More info" → "Run anyway". The published `SHA256SUMS.txt` verifies the download.
+
 ## Quick start
 
 ```powershell
@@ -92,7 +98,7 @@ The recording path is the interesting one: Reach asks Windows which process is p
 
 ## Status
 
-Reach is at version **0.1.0** and still early: Windows only, minimal interface. The first public release is being prepared, and the release process is documented in [docs/RELEASE.md](docs/RELEASE.md). Bugs and ideas are welcome in the [issue tracker](https://github.com/zuudevs/reach/issues).
+Reach is at version **1.0.0**: Windows only, with a minimal interface. This is the first public release. The release process is documented in [docs/RELEASE.md](docs/RELEASE.md), and bugs and ideas are welcome in the [issue tracker](https://github.com/zuudevs/reach/issues).
 
 ## License
 

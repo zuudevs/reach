@@ -36,6 +36,12 @@ Untuk **menjalankan** Reach: Windows 10 atau 11 (x64 disarankan).
 
 Untuk **membangun** Reach: Windows 10/11, [CMake](https://cmake.org/) 4.4.4, [Ninja](https://ninja-build.org/), [Clang](https://clang.llvm.org/) 23.1.3, [Python](https://www.python.org/) 3.12, dan [vcpkg](https://vcpkg.io/) dengan `VCPKG_ROOT` menunjuk ke lokasi vcpkg. Panduan lengkap: [BUILD.md](BUILD.id.md).
 
+## Memasang
+
+Reach diterbitkan di [halaman rilis](https://github.com/zuudevs/reach/releases). Unduh `Reach-<versi>-x64-setup.exe` lalu jalankan: installer memasang per-user, membuat shortcut Start Menu, dan mendaftarkan uninstaller. Di sebelahnya ada arsip portable untuk siapa pun yang lebih suka mengekstraknya lalu menjalankan `bin\reach.exe` secara langsung.
+
+Installer **tidak ditandatangani secara digital**, jadi Windows SmartScreen menampilkan peringatan "penerbit tidak dikenal" saat pertama kali dijalankan. Pilih "More info" → "Run anyway". Berkas `SHA256SUMS.txt` yang dipublikasikan memverifikasi hasil unduhan.
+
 ## Mulai cepat
 
 ```powershell
@@ -92,8 +98,8 @@ Alur rekaman adalah bagian yang menarik: Reach menanyakan ke Windows proses mana
 
 ## Status
 
-Reach berada di versi **0.1.0** dan masih tahap awal: khusus Windows, antarmuka masih minimal. Rilis publik pertama sedang disiapkan, dan proses rilisnya terdokumentasi di [docs/RELEASE.md](docs/RELEASE.id.md). Bug dan ide bisa dikirim melalui [issue tracker](https://github.com/zuudevs/reach/issues).
+Reach berada di versi **1.0.0**: khusus Windows, dengan antarmuka yang masih minimal. Ini adalah rilis publik pertama. Proses rilisnya terdokumentasi di [docs/RELEASE.md](docs/RELEASE.id.md), dan bug serta ide bisa dikirim melalui [issue tracker](https://github.com/zuudevs/reach/issues).
 
 ## License
 
-ReachReleased dengan [MIT License](LICENSE). Copyright (c) 2026 zuudevs.
+Reach rilis dengan [MIT License](LICENSE). Copyright (c) 2026 zuudevs.
