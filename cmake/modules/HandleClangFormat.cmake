@@ -6,6 +6,8 @@ if(CLANG_FORMAT_EXE)
         "${CMAKE_SOURCE_DIR}/app/*.cpp"
         "${CMAKE_SOURCE_DIR}/tests/*.hpp"
         "${CMAKE_SOURCE_DIR}/tests/*.cpp"
+        "${CMAKE_SOURCE_DIR}/benchmarks/*.hpp"
+        "${CMAKE_SOURCE_DIR}/benchmarks/*.cpp"
     )
 
     if(FORMAT_FILES)
