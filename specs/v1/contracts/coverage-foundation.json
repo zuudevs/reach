@@ -3,14 +3,14 @@
   "contract_id": "reach-coverage-foundation-v1",
   "topic": "source-coverage",
   "measurement_kind": "coverage",
-  "objective": "Measure line, function, and region coverage across all Reach production code using the registered unit-test suite. Production code not exercised by that suite remains in the denominator at zero coverage.",
+  "objective": "Measure line, function, and region coverage across all Reach production code using the registered unit-test suite, and reject candidates that reduce the recorded baseline coverage. Production code not exercised by that suite remains in the denominator at zero coverage.",
   "metric": {
     "name": "line_coverage",
     "unit": "percent"
   },
   "dataset": {
     "name": "Reach production source and registered C++ unit-test coverage inputs",
-    "checksum": "sha256 over each scoped file's repository-relative path and bytes; the follow-up baseline contract pins the established value",
+    "checksum": "sha256 over each scoped file's repository-relative path and bytes; the baseline identity checksum is recorded in baseline.dataset_checksum",
     "scope": [
       "app/src/**/*.cpp",
       "app/src/**/*.hpp",
@@ -26,11 +26,29 @@
     ]
   },
   "baseline": {
-    "commit": "pending-foundation-merge",
-    "policy": "The merge commit of the coverage-foundation change establishes the instrumented baseline. Its exact commit and measured metrics must be recorded in a follow-up contract update before a numeric gate is enforced."
+    "commit": "8fb6b5af3a994350dec9b54729f8110d37ebe4d1",
+    "dataset_checksum": "db7e939ea77cb53b4deb3ae158d447ca3aafcc1a2084723d381130cb36890455",
+    "metrics": {
+      "line": {
+        "covered": 325,
+        "total": 3662,
+        "percent": 8.874932
+      },
+      "function": {
+        "covered": 35,
+        "total": 295,
+        "percent": 11.864407
+      },
+      "region": {
+        "covered": 170,
+        "total": 1800,
+        "percent": 9.444444
+      }
+    },
+    "policy": "The merge commit of the coverage-foundation change is the recorded instrumented baseline, measured by CI run 49365776422 with Clang 23.1.3. The baseline commit, dataset checksum, and metrics above are re-measured in the same CI job and runner as the candidate. Re-recording the baseline requires an explicit contract update that changes baseline.commit, baseline.dataset_checksum, baseline.metrics, and the gate minimums together."
   },
   "candidate": {
-    "policy": "The candidate must use the same coverage preset, compiler, source scope, and test suite as the recorded baseline and must not reduce the recorded coverage metrics."
+    "policy": "The candidate must use the same coverage preset, compiler, source scope, and test suite as the recorded baseline and must not reduce the recorded coverage metrics by more than comparison.tolerance_percentage_points. The candidate dataset checksum may differ from the baseline checksum because candidate source changes are allowed; the candidate is compared by coverage percentage."
   },
   "environment": {
     "presets": [
@@ -56,7 +74,7 @@
     "warm_up": "Not applicable; source coverage is deterministic and is not a timing measurement.",
     "repetitions": 1,
     "duration": "Not applicable; source coverage is deterministic and is not a timing measurement.",
-    "cache_assumption": "Dependency binaries may be restored from the CI cache; no application state or raw coverage profile is reused between baseline and candidate measurements."
+    "cache_assumption": "Dependency binaries may be restored from the CI cache; no application state or raw coverage profile is reused between baseline and candidate measurements, and the baseline tree is measured in the same job and runner as the candidate."
   },
   "noise_band": "Not applicable; the metric is deterministic for the pinned compiler, preset, source scope, and test suite.",
   "minimum_meaningful_delta": "0.01 percentage points; any larger increase or decrease is meaningful.",
@@ -66,20 +84,39 @@
     "All registered unit tests must pass.",
     "No binary file may be present in the coverage output directory."
   ],
+  "comparison": {
+    "mode": "same_job_baseline_and_candidate",
+    "baseline_ref": "8fb6b5af3a994350dec9b54729f8110d37ebe4d1",
+    "tolerance_percentage_points": 0.01,
+    "requirements": [
+      "The baseline and candidate are measured in the same CI job and on the same runner.",
+      "Both measurements use the reach-coverage-x64 preset, the same Clang 23.1.x toolchain, and the same source scope.",
+      "Both measurements start from an empty raw-profile directory and a clean process state.",
+      "The re-measured baseline dataset checksum must equal baseline.dataset_checksum.",
+      "The re-measured baseline metrics must match baseline.metrics within comparison.tolerance_percentage_points."
+    ],
+    "fail_conditions": [
+      "A candidate metric is below the recorded baseline metric by more than comparison.tolerance_percentage_points.",
+      "A candidate metric is below the absolute minimum of the coverage gate.",
+      "The re-measured baseline differs from the recorded baseline metrics by more than comparison.tolerance_percentage_points.",
+      "The re-measured baseline dataset checksum does not equal baseline.dataset_checksum.",
+      "The baseline or candidate report does not match the contract environment, preset, architecture, or compiler."
+    ]
+  },
   "gates": [
     {
       "name": "coverage",
-      "mode": "baseline_establishment",
+      "mode": "enforced",
       "presets": [
         "reach-coverage-x64"
       ],
-      "command": "cmake --build build/reach-coverage-x64 --target coverage-test-report",
+      "command": "cmake --build build/reach-coverage-x64 --target coverage-test-report && python lint/compare_coverage_reports.py --contract specs/v1/contracts/coverage-foundation.json --baseline-report baseline/dist/reach-coverage-x64/coverage/coverage-report.json --candidate-report dist/reach-coverage-x64/coverage/coverage-report.json --output dist/reach-coverage-x64/coverage/coverage-comparison.json --schema specs/v1/coverage-comparison.schema.json",
       "minimums": {
-        "line": null,
-        "function": null,
-        "region": null
+        "line": 8.864932,
+        "function": 11.854407,
+        "region": 9.434444
       },
-      "requirement": "The coverage report, LCOV data, JUnit output, and raw LLVM profiles are generated and schema-valid. Numeric minimums are established from this baseline in a follow-up contract update."
+      "requirement": "The coverage report, LCOV data, JUnit output, and raw LLVM profiles are generated and schema-valid, every metric meets the absolute minimum, and the same-job baseline comparison reports no regression beyond comparison.tolerance_percentage_points."
     }
   ],
   "artifacts": {
@@ -88,8 +125,11 @@
       "lcov": "dist/<preset>/coverage/coverage.lcov",
       "junit_xml": "dist/<preset>/coverage/ctest-junit.xml",
       "raw_profile_glob": "dist/<preset>/coverage/raw/*.profraw",
-      "intermediate_profdata": "build/<preset>/coverage/coverage.profdata"
+      "intermediate_profdata": "build/<preset>/coverage/coverage.profdata",
+      "baseline_coverage_report": "baseline/dist/<preset>/coverage/coverage-report.json",
+      "comparison_report": "dist/<preset>/coverage/coverage-comparison.json"
     }
   },
-  "result_schema": "specs/v1/coverage.schema.json"
+  "result_schema": "specs/v1/coverage.schema.json",
+  "comparison_result_schema": "specs/v1/coverage-comparison.schema.json"
 }

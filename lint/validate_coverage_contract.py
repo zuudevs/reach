@@ -66,6 +66,30 @@ def is_sha256_digest(value: str) -> bool:
 	return all(character in "0123456789abcdefABCDEF" for character in value)
 
 
+def validate_baseline_metrics(value: Any, description: str) -> dict[str, Any]:
+	metrics = require_mapping(value, description)
+	if set(metrics) != {"line", "function", "region"}:
+		raise CoverageContractError(
+			f"{description} must define line, function, and region metrics"
+		)
+	for name, metric_value in metrics.items():
+		metric = require_mapping(metric_value, f"{description}.{name}")
+		covered = metric.get("covered")
+		total = metric.get("total")
+		percent = metric.get("percent")
+		if isinstance(covered, bool) or not isinstance(covered, int) or covered < 0:
+			raise CoverageContractError(f"{description}.{name}.covered must be a non-negative integer")
+		if isinstance(total, bool) or not isinstance(total, int) or total < 0:
+			raise CoverageContractError(f"{description}.{name}.total must be a non-negative integer")
+		if covered > total:
+			raise CoverageContractError(f"{description}.{name} covered count exceeds its total")
+		if isinstance(percent, bool) or not isinstance(percent, (int, float)):
+			raise CoverageContractError(f"{description}.{name}.percent must be a number")
+		if not 0 <= percent <= 100:
+			raise CoverageContractError(f"{description}.{name}.percent must be between 0 and 100")
+	return metrics
+
+
 def validate_contract(contract: dict[str, Any]) -> None:
 	for field in ("schema_version", "contract_id", "topic", "measurement_kind"):
 		require_non_empty_string(contract.get(field), f"contract field '{field}'")
@@ -90,6 +114,14 @@ def validate_contract(contract: dict[str, Any]) -> None:
 	baseline = require_mapping(contract.get("baseline"), "contract baseline")
 	require_non_empty_string(baseline.get("commit"), "contract baseline commit")
 	require_non_empty_string(baseline.get("policy"), "contract baseline policy")
+	baseline_checksum = require_non_empty_string(
+		baseline.get("dataset_checksum"), "contract baseline dataset checksum"
+	)
+	if not is_sha256_digest(baseline_checksum):
+		raise CoverageContractError(
+			"contract baseline dataset checksum must be a sha256 hex digest"
+		)
+	validate_baseline_metrics(baseline.get("metrics"), "contract baseline metrics")
 
 	candidate = require_mapping(contract.get("candidate"), "contract candidate")
 	require_non_empty_string(candidate.get("policy"), "contract candidate policy")
@@ -178,6 +210,46 @@ def validate_contract(contract: dict[str, Any]) -> None:
 
 	result_schema = contract.get("result_schema")
 	require_non_empty_string(result_schema, "contract result schema")
+
+	comparison = require_mapping(contract.get("comparison"), "contract comparison")
+	comparison_mode = require_non_empty_string(
+		comparison.get("mode"), "contract comparison mode"
+	)
+	if comparison_mode != "same_job_baseline_and_candidate":
+		raise CoverageContractError(
+			f"contract comparison has an unsupported mode: {comparison_mode}"
+		)
+	baseline_ref = require_non_empty_string(
+		comparison.get("baseline_ref"), "contract comparison baseline ref"
+	)
+	if baseline_ref != baseline["commit"]:
+		raise CoverageContractError(
+			"contract comparison baseline ref must match the contract baseline commit"
+		)
+	tolerance = comparison.get("tolerance_percentage_points")
+	if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)):
+		raise CoverageContractError(
+			"contract comparison tolerance must be a number"
+		)
+	if tolerance < 0:
+		raise CoverageContractError(
+			"contract comparison tolerance must not be negative"
+		)
+	require_string_list(comparison.get("requirements"), "contract comparison requirements")
+	require_string_list(
+		comparison.get("fail_conditions"), "contract comparison fail conditions"
+	)
+
+	comparison_result_schema = contract.get("comparison_result_schema")
+	require_non_empty_string(comparison_result_schema, "contract comparison result schema")
+
+	for gate_name in gate_names:
+		gate_artifacts = artifacts[gate_name]
+		for field in ("baseline_coverage_report", "comparison_report"):
+			require_non_empty_string(
+				gate_artifacts.get(field),
+				f"contract artifacts for gate '{gate_name}' {field}",
+			)
 
 
 def validate_report(contract: dict[str, Any], report: dict[str, Any]) -> None:
@@ -299,6 +371,66 @@ def validate_report(contract: dict[str, Any], report: dict[str, Any]) -> None:
 		raise CoverageContractError("coverage report gate status is inconsistent")
 	if report.get("status") != expected_status:
 		raise CoverageContractError("coverage report status is inconsistent")
+
+
+def validate_baseline_measurement(
+	contract: dict[str, Any],
+	report: dict[str, Any],
+) -> list[str]:
+	"""Validate a re-measured baseline report against the recorded baseline.
+
+	Returns the list of failures instead of raising so that the comparison
+	report can document every reason the baseline identity check failed.
+	"""
+
+	failures: list[str] = []
+
+	if report.get("schema_version") != contract["schema_version"]:
+		failures.append(
+			"baseline report schema version does not match the measurement contract"
+		)
+	if report.get("contract_id") != contract["contract_id"]:
+		failures.append(
+			"baseline report contract ID does not match the measurement contract"
+		)
+
+	preset = report.get("preset")
+	if preset not in contract["environment"]["presets"]:
+		failures.append(f"baseline report preset '{preset}' is not allowed by the contract")
+	architecture = report.get("architecture")
+	if architecture not in contract["environment"]["architectures"]:
+		failures.append(
+			f"baseline report architecture '{architecture}' is not allowed by the contract"
+		)
+
+	compiler = contract["environment"]["compiler"]
+	report_compiler = report.get("compiler")
+	if not isinstance(report_compiler, str):
+		failures.append("baseline report compiler must be a string")
+	else:
+		compiler_id, separator, compiler_version = report_compiler.partition(" ")
+		if not separator or compiler_id != compiler["id"]:
+			failures.append(
+				f"baseline report compiler does not match the contract: {report_compiler}"
+			)
+		elif not compiler_version.startswith(compiler["version_prefix"]):
+			failures.append(
+				"baseline report compiler version does not match the contract: "
+				f"{report_compiler}"
+			)
+
+	if report.get("source_scope") != contract["dataset"]["source_scope"]:
+		failures.append("baseline report source scope does not match the measurement contract")
+
+	baseline_checksum = contract["baseline"]["dataset_checksum"]
+	report_checksum = report.get("dataset_checksum")
+	if report_checksum != baseline_checksum:
+		failures.append(
+			"baseline report dataset checksum does not match the recorded baseline "
+			f"checksum: {report_checksum}"
+		)
+
+	return failures
 
 
 def build_argument_parser() -> argparse.ArgumentParser:
