@@ -34,6 +34,14 @@ set_tests_properties(reach_unit_coverage_tools_tests PROPERTIES
 )
 
 function(reach_prepare_unit_test_runtime target)
+	# Every unit test target gets its own runtime directory. The runtime DLLs
+	# and the Clang AddressSanitizer runtime are copied next to the executable
+	# after the link, and Ninja links these targets in parallel. Sharing one
+	# directory makes several builds write the same file at once, which fails
+	# on Windows with "Access is denied".
+	set_target_properties("${target}" PROPERTIES
+		RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${target}"
+	)
 	add_custom_command(TARGET ${target} POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
 			$<TARGET_RUNTIME_DLLS:${target}>
