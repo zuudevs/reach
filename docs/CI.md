@@ -15,10 +15,11 @@ Reach runs every push and pull request against `main` through the workflow in [`
 | `integration-test` | Installs the application into `dist/<preset>` and runs the smoke test that validates the executable, the runtime DLLs, and the shipped assets | The installed tree is invalid |
 | `sanitizer-test` | Runs the whole suite on `reach-sanitize-x64` with AddressSanitizer and UndefinedBehaviorSanitizer | A sanitizer finding appears |
 | `coverage-test` | Measures baseline and candidate coverage in the same job and compares them | The candidate regresses beyond the contract tolerance |
-| `upload-artifacts-to-gdrive` | Uploads the test, sanitizer, and coverage reports to Google Drive | The upload fails |
+| `benchmark-test` | Runs the container layout benchmark on `reach-benchmark-x64` and records the report | The benchmark report is missing, malformed, or does not satisfy the measurement contract |
+| `upload-artifacts-to-gdrive` | Uploads the test, sanitizer, coverage, and benchmark reports to Google Drive | The upload fails |
 | `build` | Compiles six presets (`debug`, `relwithdebinfo`, `release` × `x86`, `x64`) | Any preset fails to compile |
 
-The `upload-artifacts-to-gdrive` job runs after the four test jobs and is skipped with a warning when the Google Drive secrets are not configured.
+The `upload-artifacts-to-gdrive` job runs after the five test jobs and is skipped with a warning when the Google Drive secrets are not configured.
 
 ## The repository lint checks
 
@@ -33,6 +34,10 @@ The `lint` job runs these scripts from `lint/`:
 | `python lint/validate_artifacts.py --schema specs/v1/coverage.schema.json` | The coverage report matches the v1 coverage-report schema |
 | `python lint/validate_coverage_contract.py --contract specs/v1/contracts/coverage-foundation.json` | The coverage contract is valid |
 | `python lint/validate_artifacts.py --schema specs/v1/coverage-comparison.schema.json` | The coverage comparison result matches the v1 comparison schema |
+| `python lint/validate_artifacts.py --schema specs/v1/benchmark.schema.json` | The benchmark report matches the v1 benchmark-report schema |
+| `python lint/validate_artifacts.py --schema specs/v1/benchmark-comparison.schema.json` | The benchmark comparison result matches the v1 comparison schema |
+| `python lint/validate_artifacts.py --schema specs/v1/host-telemetry.schema.json` | The host telemetry matches the v1 telemetry schema |
+| `python lint/validate_benchmark_contract.py --contract specs/v1/contracts/container-layout.json` | The benchmark measurement contract is valid |
 | `python lint/check_links.py --root .` | Every relative link in the tracked Markdown documentation points at a file that exists |
 | `python lint/check_artifacts.py --root .` | Output directories contain only the files the artifact policy allows |
 
@@ -74,6 +79,32 @@ To reproduce the gate locally, follow the coverage section in [BUILD.md](../BUIL
 
 > Coverage measurement is x64-only in v1: `reach-coverage-x86` is not a preset accepted by the measurement contract.
 
+## The benchmark gate
+
+The benchmark job measures the **container layout** of the application widget tree. The application re-lays out the whole root container on every recording-timer tick and on every window resize, so the container arithmetic sits on the interactive path.
+
+The job currently runs in `baseline_establishment` mode: it measures the candidate, records the report, and does **not** fail a candidate. The numeric non-regression gate is added in a follow-up change that pins the recorded baseline.
+
+The measurement uses the `reach-benchmark-x64` preset, a Release x64 build with `REACH_BUILD_BENCHMARKS=ON`. The benchmark executables and the shipped application are compiled by the same CMake module, `cmake/modules/HandleReleaseFlags.cmake`, so both use identical optimization, architecture, and linker flags. The benchmark compiles the production headers under `app/include` and the production sources under `app/src` that determine the widget tree, and it measures with Google Benchmark:
+
+| Rule | Value |
+|---|---|
+| Metric | `real_time`, in nanoseconds, lower is better |
+| Benchmarks | `BM_ContainerLayout/threads:1`, `BM_ContainerMeasure/threads:1` |
+| Protocol | At least 0.5 seconds of warm-up, at least 10 measured repetitions of at least 0.5 seconds each |
+| Parallelism | Single-threaded; the report records `threads: 1` |
+| Dataset | SHA-256 over the repository-relative path and the bytes of every scoped source file |
+| Relative tolerance | 2 percent |
+| Noise band | 2 × CV, expressed as the larger of the candidate and the same-job baseline standard deviation |
+| Failure rule | A regression fails only when it exceeds **both** the relative tolerance and the noise band |
+| Inconclusive | A delta inside either threshold is inconclusive, not a failure |
+
+The contract in [`specs/v1/contracts/container-layout.json`](../specs/v1/contracts/container-layout.json) defines what the gate accepts. While the gate establishes the baseline, `baseline.commit` is the `pending-foundation-merge` placeholder and no numeric minimum is enforced. The follow-up change replaces the placeholder with the merge commit, records the dataset checksum and the measured baseline metrics, and switches the gate to `enforced` mode, where the baseline is re-measured in the same job and compared with the candidate.
+
+Every benchmark report embeds the host telemetry of the build machine. See the [privacy policy](../PRIVACY.md) for exactly which fields are recorded and how they are handled.
+
+To run the measurement locally, follow the benchmark section in [BUILD.md](../BUILD.md).
+
 ## Artifact upload to Google Drive
 
 The `upload-artifacts-to-gdrive` job downloads the artifacts produced by the test jobs and runs:
@@ -89,7 +120,7 @@ Configuration:
 | OAuth service credentials | Repository secret `GDRIVE_SERVICE_CREDENTIALS` |
 | Destination folder | Repository secret `GDRIVE_FOLDER_ID` |
 | Permission scope | `drive.file` — the uploader can only reach the configured folder and the files it creates itself |
-| Uploaded data | Test reports, sanitizer reports, coverage summaries, JUnit XML, raw LLVM profiles, and the baseline-versus-candidate comparison result |
+| Uploaded data | Test reports, sanitizer reports, coverage summaries, JUnit XML, raw LLVM profiles, benchmark reports with host telemetry, and the baseline-versus-candidate comparison result |
 
 When the secrets are missing, the job logs a warning and skips the upload instead of failing the pipeline.
 
@@ -104,11 +135,12 @@ Generated reports never mix with binaries:
 | `dist/<preset>/test-results/` | Test report JSON and JUnit XML |
 | `dist/<preset>/coverage/` | Coverage report JSON, LCOV data, JUnit XML, raw `.profraw` files, comparison JSON |
 | `dist/<preset>/sanitizer/` | Sanitizer report JSON, JUnit XML, and the CTest log |
+| `dist/<preset>/benchmark/` | Raw Google Benchmark output, benchmark report JSON, comparison JSON |
 
 `lint/check_artifacts.py` fails the build when an `.exe`, `.dll`, or `.pdb` appears in one of those directories, so a stale binary can never be mistaken for a current result.
 
 ## Not covered yet
 
-- Benchmark gates. No benchmark executable is wired into CMake yet, and the repository has no benchmark measurement contract or result schema.
+- The benchmark non-regression gate. The benchmark job records the measurement, but the recorded baseline is not pinned yet, so the job does not reject a slower candidate.
 - Release publishing. WinGet metadata and release automation are not part of the workflow; publishing is only allowed after every gate above passes.
 - x86 coverage. The measurement contract is x64-only for now.

@@ -63,9 +63,10 @@ app/          aplikasinya sendiri
   include/    header, dikelompokkan menurut concern
   assets/     font dan gambar yang ikut aplikasi
 tests/        unit test (terisolasi) dan integration test (aplikasi terpasang)
-lint/         pemeriksaan repository: versi, struktur, laporan, perbandingan coverage
+benchmarks/   executable pengukuran Google Benchmark, satu per topik
+lint/         pemeriksaan repository: versi, struktur, laporan, perbandingan coverage dan benchmark
 specs/        kontrak pengukuran berversi dan skema hasil
-cmake/        modul CMake untuk test, lint, sanitizer, dan coverage
+cmake/        modul CMake untuk test, lint, sanitizer, coverage, dan benchmark
 ```
 
 ## Cara kerjanya
@@ -83,8 +84,8 @@ Alur rekaman adalah bagian yang menarik: Reach menanyakan ke Windows proses mana
 
 | Dokumen | Isi |
 |---|---|
-| [BUILD.md](BUILD.id.md) | Prasyarat, preset, build, test, dan perintah coverage |
-| [docs/CI.md](docs/CI.id.md) | Apa yang dijalankan CI, gate coverage, dan upload artifact |
+| [BUILD.md](BUILD.id.md) | Prasyarat, preset, build, test, coverage, dan perintah benchmark |
+| [docs/CI.md](docs/CI.id.md) | Apa yang dijalankan CI, gate coverage dan benchmark, dan upload artifact |
 | [PRIVACY.md](PRIVACY.md) | Apa yang dikirim uploader artifact CI ke Google Drive |
 
 ## Status

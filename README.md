@@ -63,9 +63,10 @@ app/          the application itself
   include/    headers, grouped by concern
   assets/     fonts and images shipped with the app
 tests/        unit tests (isolated) and integration tests (installed app)
-lint/         repository checks: version, structure, reports, coverage comparison
+benchmarks/   Google Benchmark measurement executables, one per topic
+lint/         repository checks: version, structure, reports, coverage and benchmark comparison
 specs/        versioned measurement contracts and result schemas
-cmake/        CMake modules for tests, lint, sanitizers, and coverage
+cmake/        CMake modules for tests, lint, sanitizers, coverage, and benchmarks
 ```
 
 ## How it works
@@ -83,8 +84,8 @@ The recording path is the interesting one: Reach asks Windows which process is p
 
 | Document | Purpose |
 |---|---|
-| [BUILD.md](BUILD.md) | Prerequisites, presets, build, test, and coverage commands |
-| [docs/CI.md](docs/CI.md) | What CI runs, the coverage gate, and artifact upload |
+| [BUILD.md](BUILD.md) | Prerequisites, presets, build, test, coverage, and benchmark commands |
+| [docs/CI.md](docs/CI.md) | What CI runs, the coverage and benchmark gates, and artifact upload |
 | [PRIVACY.md](PRIVACY.md) | What the CI artifact uploader sends to Google Drive |
 
 ## Status
